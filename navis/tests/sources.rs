@@ -1,7 +1,7 @@
 //! Every reader of a table's rows answers the same address with the same table: the same rows in
 //! the same order, the same pages, totals, footers, tabs and groups. The same parcels are read
 //! from a model's records on SQLite and from memory through `AllRows`; another reader joins by
-//! a line in `READERS`.
+//! a line in `READERS`. `navis-duckdb` runs this file too, with its reader of DuckDB on.
 
 mod support;
 
@@ -17,12 +17,14 @@ use navis::{
     Resource, Rows, Table, TableAsk, TableData,
 };
 use serde::{Deserialize, Serialize};
-use support::{User, app_with, sqlite};
+use support::{User, sqlite};
 
 /// Every reader of the parcels, by the address that shows their table.
 const READERS: &[(&str, &str)] = &[
     ("the model's records on SQLite", "/admin/parcels"),
     ("AllRows", "/admin/parcels-in-memory"),
+    #[cfg(navis_duckdb)]
+    ("DuckDB", "/admin/parcels-in-duckdb"),
 ];
 
 /// The addresses every reader answers alike: each part of a table alone, then together.
@@ -128,8 +130,9 @@ pub struct Parcel {
     pub packed_at: DateTime,
 }
 
-/// The same parcel as the application holds it in memory.
+/// The same parcel as the application holds it in memory, or reads it from DuckDB.
 #[derive(Clone, Debug, navis::TableRow)]
+#[cfg_attr(navis_duckdb, derive(laravel_duckdb::FromRow))]
 pub struct Item {
     #[table_row(key)]
     pub id: i64,
@@ -411,7 +414,10 @@ async fn parcels_in_memory(_cx: PageContext<User>) -> navis::Result<Page> {
 
 /// The application with the parcels stored as records.
 async fn depot(connection: ConnectionConfig) -> laravel::Result<(Application, User)> {
-    let (app, admin, _) = app_with(connection, |panel| panel).await?;
+    #[cfg(not(navis_duckdb))]
+    let (app, admin, _) = support::app_with(connection, |panel| panel).await?;
+    #[cfg(navis_duckdb)]
+    let (app, admin, _) = in_duckdb::app(connection).await?;
     app.scope(async || {
         db::transaction(async |tx| {
             tx.schema()
@@ -450,6 +456,114 @@ async fn depot(connection: ConnectionConfig) -> laravel::Result<(Application, Us
     })
     .await?;
     Ok((app, admin))
+}
+
+/// The parcels in DuckDB, read through `navis-duckdb`.
+#[cfg(navis_duckdb)]
+mod in_duckdb {
+    use laravel_duckdb::{self as duck, Decode, Encode, Param, RegistersDuckDb};
+    use navis_duckdb::Sql;
+
+    use super::*;
+
+    impl Encode for Carrier {
+        fn encode(&self) -> Param {
+            serde_json::to_value(self)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .encode()
+        }
+    }
+
+    impl Decode for Carrier {
+        fn decode(row: &duck::Row, index: usize) -> duck::Result<Self> {
+            let text = String::decode(row, index)?;
+            serde_json::from_value(serde_json::Value::String(text.clone())).map_err(|_| duck::Error::Decode {
+                column: index.to_string(),
+                message: format!("`{text}` isn't a carrier"),
+            })
+        }
+    }
+
+    /// The parcels in DuckDB.
+    #[derive(Default)]
+    pub struct ParcelsInDuckdb;
+
+    #[navis::table_data]
+    impl TableData for ParcelsInDuckdb {
+        type Row = Item;
+        type Narrow = Sql;
+
+        fn table(table: Table<ParcelsInDuckdb>) -> Table<ParcelsInDuckdb> {
+            parcel_table!(table, Item, "weight >= 10")
+        }
+
+        async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Item>> {
+            navis_duckdb::rows(&ask, "SELECT * FROM parcels").await
+        }
+
+        async fn count(&self, ask: TableAsk<'_, Self>) -> navis::Result<Option<u64>> {
+            navis_duckdb::count(&ask, "SELECT * FROM parcels").await.map(Some)
+        }
+    }
+
+    impl CanSearch for ParcelsInDuckdb {}
+    impl CanSort for ParcelsInDuckdb {}
+    impl CanFilter for ParcelsInDuckdb {}
+    impl CanTab for ParcelsInDuckdb {}
+    impl CanTotal for ParcelsInDuckdb {}
+    impl CanGroup for ParcelsInDuckdb {}
+
+    #[navis::page(label = "Parcels in DuckDB")]
+    async fn parcels_in_duckdb(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Parcels in DuckDB").add(DataTable::<ParcelsInDuckdb>::new()))
+    }
+
+    /// The application with DuckDB in memory, holding the parcels as well.
+    pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
+        let (app, admin, customer) = support::app_extended(
+            connection,
+            |panel| panel,
+            |_| {},
+            |_| {},
+            |_| {},
+            RegistersDuckDb::refresh_duckdb,
+        )
+        .await?;
+        app.scope(async || {
+            duck::query!(
+                "CREATE TABLE parcels (id BIGINT PRIMARY KEY, label VARCHAR NOT NULL, carrier VARCHAR NOT NULL,
+                 city VARCHAR, weight BIGINT NOT NULL, price_cents BIGINT NOT NULL, cost DOUBLE NOT NULL,
+                 fragile BOOLEAN NOT NULL, due_on DATE, sent_at TIMESTAMP NOT NULL, packed_at TIMESTAMP NOT NULL)"
+            )
+            .statement()
+            .await?;
+            for parcel in parcels() {
+                let Item {
+                    id,
+                    label,
+                    carrier,
+                    city,
+                    weight,
+                    price_cents,
+                    cost,
+                    fragile,
+                    due_on,
+                    sent_at,
+                    packed_at,
+                } = parcel;
+                duck::query!(
+                    "INSERT INTO parcels VALUES ({id}, {label}, {carrier}, {city}, {weight}, {price_cents}, {cost},
+                     {fragile}, {due_on}, {sent_at}, {packed_at})"
+                )
+                .execute()
+                .await?;
+            }
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+        Ok((app, admin, customer))
+    }
 }
 
 /// What a reader's table shows, as far as every reader shows it.

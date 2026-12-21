@@ -1,0 +1,33 @@
+[package]
+name = "navis-duckdb"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+description = "Navis tables over DuckDB: search, filters, sort, footers, groups and pages answered by one query each"
+repository = "https://github.com/axvilab/navis-rs"
+documentation = "https://docs.rs/navis-duckdb"
+readme = "README.md"
+keywords = ["laravel", "admin-panel", "duckdb", "navis"]
+categories = ["web-programming", "database"]
+
+[dependencies]
+navis = { version = "0.10.1", path = "../navis" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+laravel-duckdb = { git = "https://github.com/axvilab/laravel-duckdb-rs", rev = "e20f6719b516c034cf920891310048303f499cba" }
+serde_json = "1"
+
+[dev-dependencies]
+navis = { version = "0.10.1", path = "../navis", features = ["sqlite"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+
+[lints.rust]
+# The tests of `navis` this crate runs ask for its database features.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("postgres", "mysql"))'] }
+
+# The table every reader of rows answers alike, read here through DuckDB as well.
+[[test]]
+name = "sources"
+path = "../navis/tests/sources.rs"

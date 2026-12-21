@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 
 use super::cursor::{ColumnItem, Complete, FilterItem};
 use super::list::{AnyData, Stored};
-use super::{Direction, GroupSpec, Table, TableRow, cell};
+use super::{Direction, GroupBy, GroupSpec, Table, TableRow, cell};
 use crate::kind::{FilterValue, RowFilterKind, ValueOf, value_as};
 
 /// What a [`Table`] is of: a model, whose resource reads its records, or a [`TableData`], which
@@ -293,6 +293,12 @@ impl<S: TableData> TableAsk<'_, S> {
     pub const fn counts(&self) -> bool {
         self.counts
     }
+
+    /// The panel's time zone, on whose clock a range of days of a [filter](Self::filters)
+    /// starts and ends.
+    pub const fn zone(&self) -> &laravel::time::tz::TimeZone {
+        self.zone
+    }
 }
 
 impl<S: TableData + CanSearch> TableAsk<'_, S> {
@@ -302,6 +308,16 @@ impl<S: TableData + CanSearch> TableAsk<'_, S> {
     pub fn search(&self) -> Option<&str> {
         self.seen.search.store(true, Ordering::Relaxed);
         self.search
+    }
+
+    /// The columns [`search`](Self::search) looks in, for a reader that searches any column
+    /// alike, as a query does. Each comes with the values of its enum whose words hold the
+    /// search, when it shows an enum's: such a column finds the rows holding one of them, and
+    /// none when there are none. Any other column finds text holding the search, whatever its
+    /// case, and a whole number equal to it.
+    pub fn searched(&self) -> impl Iterator<Item = (&str, Option<&[&'static str]>)> {
+        self.seen.search.store(true, Ordering::Relaxed);
+        self.searched.iter().map(|(column, words)| (*column, words.as_deref()))
     }
 }
 
@@ -333,6 +349,18 @@ impl<S: TableData + CanFilter> TableAsk<'_, S> {
         }
         typed
     }
+
+    /// Every filter set, by its column, with what it keeps as the database's values: for a
+    /// reader that filters any column alike, as a query does. A range of days on a column of
+    /// moments or of date-times keeps moments, from the first of its first day to the last of
+    /// its last on the panel's clock, [`zone`](Self::zone); a date-time without a zone is held up
+    /// to them as that clock shows them.
+    pub fn filters(&self) -> &[(&str, FilterValue<Value<'static>>)] {
+        if let Ok(mut read) = self.seen.filters.lock() {
+            read.extend(self.filters.iter().map(|(column, _)| (*column).to_owned()));
+        }
+        &self.filters
+    }
 }
 
 impl<S: TableData + CanTab> TableAsk<'_, S> {
@@ -358,6 +386,24 @@ impl<S: TableData + CanGroup> TableAsk<'_, S> {
     pub fn group(&self) -> Option<&str> {
         self.seen.group.store(true, Ordering::Relaxed);
         self.group.map(|group| group.field)
+    }
+
+    /// The column whose rows go together, as [`group`](Self::group), and which way the groups
+    /// follow each other: as the [sort](Self::sort) goes when it is by the grouping column; else
+    /// values from the smallest, and dates and moments from the latest. Rows with no value come
+    /// last whichever way.
+    pub fn group_order(&self) -> Option<(&str, Direction)> {
+        self.seen.group.store(true, Ordering::Relaxed);
+        let group = self.group?;
+        let (sorted, direction) = self
+            .sort
+            .unwrap_or((<S::Row as TableRow>::key_name(), Direction::Descending));
+        let direction = match group.by {
+            _ if sorted == group.name => direction,
+            GroupBy::Value => Direction::Ascending,
+            GroupBy::Date | GroupBy::Day => Direction::Descending,
+        };
+        Some((group.field, direction))
     }
 }
 

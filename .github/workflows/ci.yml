@@ -31,7 +31,22 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
+      # navis-duckdb builds DuckDB from C++ source: its own job below lints it.
+      - run: cargo clippy --workspace --exclude navis-duckdb --tests --features navis/sqlite -- -D warnings
+
+  # DuckDB's C++ build takes minutes; the cache keeps it between runs. Runs the conformance suite
+  # of `navis/tests/sources.rs` with the DuckDB reader on.
+  duckdb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p navis-duckdb --all-targets -- -D warnings
+      - run: cargo test -p navis-duckdb
 
   sqlite:
     runs-on: ubuntu-latest

@@ -1,3 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["navis", "navis-macros", "demo", "xtask", "examples/stock-level", "examples/activity", "examples/guide"]
+members = ["navis", "navis-macros", "navis-duckdb", "demo", "xtask", "examples/stock-level", "examples/activity", "examples/guide"]
+
+# DuckDB is C++ compiled from source: without optimisations its tests crawl, and its debug info
+# takes gigabytes.
+[profile.dev.package.libduckdb-sys]
+opt-level = 3
+debug = false

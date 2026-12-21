@@ -355,8 +355,20 @@ pub async fn app_built(
     configure: impl FnOnce(&mut laravel::config::Config) + 'static,
     services: impl FnOnce(&mut laravel::container::Registrar) + 'static,
 ) -> laravel::Result<(Application, User, User)> {
-    let app = Application::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
+    app_extended(connection, change, routes, configure, services, |builder| builder).await
+}
+
+/// [`app_built`], with the application's builder changed by `extend` as well, such as to add a
+/// package's service provider.
+pub async fn app_extended(
+    connection: ConnectionConfig,
+    change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
+    routes: impl FnOnce(&mut Router) + 'static,
+    configure: impl FnOnce(&mut laravel::config::Config) + 'static,
+    services: impl FnOnce(&mut laravel::container::Registrar) + 'static,
+    extend: impl FnOnce(laravel::foundation::ApplicationBuilder) -> laravel::foundation::ApplicationBuilder,
+) -> laravel::Result<(Application, User, User)> {
+    let app = extend(Application::configure().for_testing(env!("CARGO_MANIFEST_DIR")))
         .with_views(views)
         .with_services(services)
         .with_routing(|routing, _| {
