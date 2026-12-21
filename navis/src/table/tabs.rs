@@ -269,7 +269,7 @@ impl<M: TableOf, C: Cursor> Table<M, C> {
     /// translations have it. The compiler can't tell a condition of another model's columns: the
     /// list then fails on its first visit and names the tab.
     ///
-    /// A table of [`TableData`](crate::TableData) keeps what its `Narrow` is, which
+    /// A table of [`TableData`] keeps what its `Narrow` is, which
     /// [`TableAsk::tab`](crate::TableAsk::tab) gives back: `.tab("Errors", Kept::Errors)`.
     ///
     /// # Panics
