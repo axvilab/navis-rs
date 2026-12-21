@@ -53,7 +53,7 @@ fn in_box<M: Model>(form: &FormSpec<M>, name: &str, value: &Value, names: &Names
         return text(value);
     };
     // A password's box never starts with one, but the user types it as it is.
-    if value.is_boolean() || spec.field.kind == ValueShape::Password {
+    if value.is_boolean() || spec.is_password() {
         return text(value);
     }
     let Some(held) = start_scalar(value, &spec.field.kind) else {

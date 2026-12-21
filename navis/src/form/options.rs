@@ -195,7 +195,7 @@ impl<M: Model> FormSpec<M> {
             .iter()
             .filter(|spec| {
                 let field = &spec.field;
-                control(field) == Some("password") || crate::table::list::is_secret(field.name) || is_file(&field.kind)
+                spec.is_password() || crate::table::list::is_secret(field.name) || is_file(&field.kind)
             })
             .map(|spec| spec.field.name)
             .collect()

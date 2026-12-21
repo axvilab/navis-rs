@@ -355,6 +355,12 @@ pub(crate) fn kinds(fields: &[FieldSpec]) -> Vec<(&'static str, crate::kind::Fil
 }
 
 impl FieldSpec {
+    /// Whether it is a password: the framework's `Password`, text whose name ends in `password`,
+    /// or a field shown as one with `.kind(PasswordKind)`. Its box never shows what is kept.
+    pub(crate) fn is_password(&self) -> bool {
+        control(&self.field) == Some("password") || self.kind.as_ref().is_some_and(|kind| kind.password)
+    }
+
     /// The kind it is edited by: its own, or the one the type of its value takes; none for a
     /// field the form draws in its own way, such as files and lists.
     pub(crate) fn fills(&self) -> Option<crate::kind::Fills> {
