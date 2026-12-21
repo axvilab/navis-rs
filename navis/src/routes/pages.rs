@@ -88,8 +88,9 @@ pub(super) struct About<'a> {
     record: Option<crate::resource::Record>,
     of: Option<(&'a dyn AnyResource, &'a str)>,
     crumbs: Value,
-    /// A page of the application's own, at its own address, which may hold a table of rows.
-    own: bool,
+    /// The address of a page that may hold a table of rows, which the table's state is part of:
+    /// a page of the application's own, of a resource or of a record.
+    rows_at: Option<String>,
 }
 
 /// The resource's own blocks on screen `which` drawn into the page's places: its header, above,
@@ -175,7 +176,7 @@ pub(super) async fn own_page<U: PanelUser>(
         &format!("/{slug}"),
         page,
         About {
-            own: true,
+            rows_at: Some(format!("/{slug}")),
             ..About::default()
         },
         serde_json::json!({}),
@@ -219,22 +220,21 @@ pub(super) async fn resource_page<U: PanelUser>(
         return Err(laravel::abort(403));
     }
     let current = format!("/{}", info.slug);
+    // The page's own address, which a table of rows on it keeps its state in.
+    let here = match key {
+        Some(key) => format!("{current}/{}/{}", crate::table::list::encode_segment(key), page.slug),
+        None => format!("{current}/{}", page.slug),
+    };
     let mut head = serde_json::json!({});
     // One block alone has no header around it.
     let whole = query_param(request, PART).is_none();
     if let (true, Some(key), Some(record)) = (whole, key, &record) {
         // The record's header, as on its own page, with the page's own actions after it.
         let (back, listed) = opened_from(state, resource, key, query_param(request, "back").as_deref(), request);
-        let path = format!(
-            "/{}/{}/{}",
-            info.slug,
-            crate::table::list::encode_segment(key),
-            page.slug
-        );
         let here = if listed {
-            format!("{}?back={}", state.0.url(&path), crate::table::list::encode(&back))
+            format!("{}?back={}", state.0.url(&here), crate::table::list::encode(&back))
         } else {
-            state.0.url(&path)
+            state.0.url(&here)
         };
         // Opened from a related list that takes editing or deleting away, the page doesn't offer
         // them, as the record's own page doesn't.
@@ -296,7 +296,7 @@ pub(super) async fn resource_page<U: PanelUser>(
             record: record.map(|record| page.record_of(resource, record)),
             of: key.map(|key| (resource, key)),
             crumbs: Value::Array(crumbs),
-            own: false,
+            rows_at: Some(here),
         },
         head,
         (parts, request),
@@ -320,7 +320,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         record,
         of,
         crumbs,
-        own,
+        rows_at,
     } = about;
     let lang = visit.lang.clone();
     let mut context = crate::page::ErasedPage::current(request)?;
@@ -353,8 +353,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     }
     // The table of rows is drawn first: where its user left it elsewhere, the page goes there.
     let (mut rows, mut pushed) = (serde_json::Map::new(), None);
-    if own {
-        match draw_rows(state, &visit, request, &mut built.blocks, &state.0.url(current)).await? {
+    if let Some(rows_at) = rows_at {
+        match draw_rows(state, &visit, request, &mut built.blocks, &state.0.url(&rows_at)).await? {
             RowsDrawn::Nothing => {}
             RowsDrawn::Shown(drawn, here) => (rows, pushed) = (drawn, Some(here)),
             RowsDrawn::Reopened(response) => return Ok(response),
@@ -511,6 +511,16 @@ pub(crate) async fn record_page<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    // The download of a table of rows on a page of the resource: `{resource}/{page}/export`.
+    if name == "export"
+        && let Some(page) = state
+            .0
+            .resource_pages
+            .get(&(slug.clone(), key.clone()))
+            .filter(|page| page.record.is_none())
+    {
+        return export_resource_page_rows(&state, &visit, resource.as_ref(), (page, None), (parts, &request)).await;
+    }
     let Some(page) = state
         .0
         .resource_pages
@@ -520,6 +530,64 @@ pub(crate) async fn record_page<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
+}
+
+/// `GET {panel}/{resource}/{key}/{page}/export`: the table of rows on a page of one record, as
+/// CSV, for whoever may open the page, when the table offers that.
+pub(crate) async fn record_page_export<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Address((slug, key, name)): Address<(String, String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    export_resource_page_rows(&state, &visit, resource.as_ref(), (page, Some(&key)), (parts, &request)).await
+}
+
+/// The table of rows on a page of `resource`, or of its record `key`, as CSV: the page is opened
+/// as [`resource_page`] opens it, for the same users.
+async fn export_resource_page_rows<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    (page, key): (&crate::page::PageRegistration, Option<&str>),
+    (parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let record = match key {
+        Some(key) => {
+            let Some((record, _)) = resource.record_for_page(request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            Some(record)
+        }
+        None => None,
+    };
+    let mut context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_into(&context, resource, record.as_ref()) {
+        return Err(laravel::abort(403));
+    }
+    let slug = &resource.info().slug;
+    let here = match key {
+        Some(key) => format!("/{slug}/{}/{}", crate::table::list::encode_segment(key), page.slug),
+        None => format!("/{slug}/{}", page.slug),
+    };
+    if let Some(record) = record {
+        context = context.about(page.record_of(resource, record));
+    }
+    export_page_rows(state, visit, (page, context, &here), (parts, request)).await
 }
 
 /// Which of a page's forms sent the request: the `_form` of a form with a handler.

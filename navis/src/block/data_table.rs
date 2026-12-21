@@ -18,10 +18,13 @@ use crate::table::{TableData, TableOf, ValueFilters};
 /// }
 /// ```
 ///
+/// It goes on a page of the application's own, and on a page of a resource or of one of its
+/// records (`#[navis::page(resource = Sites)]`), such as a site's checks as a tab of the site.
 /// The table's state is the page's address, in the words a resource's list uses: `search`,
-/// `sort`, `page`, `per_page`, `tab`, `group` and its filters by their names. So a page has one
-/// table of rows; its other blocks show with it. Who may open the page may see the rows; a column
-/// or a filter with its own [`allowed`](crate::Table::allowed) shows only to those it lets in.
+/// `sort`, `page`, `per_page`, `tab`, `group` and its filters by their names, and its download is
+/// the page's address and `/export`. So a page has one table of rows; its other blocks show with
+/// it. Who may open the page may see the rows; a column or a filter with its own
+/// [`allowed`](crate::Table::allowed) shows only to those it lets in.
 ///
 /// When reading the rows fails, the table shows that it couldn't be loaded, and the error goes to
 /// the log, as a live block's does.
@@ -121,12 +124,13 @@ impl Block {
 }
 
 /// Reached when a table of rows is drawn where it isn't worked out: anywhere but among the blocks
-/// of a page of the application's own, such as on a resource's screen, in a live block or in a
-/// page's header.
+/// of a page of the application's own, of a resource or of a record, such as on a resource's
+/// screen, on the dashboard, in a live block or in a page's header.
 pub(super) fn misplaced<S: serde::Serializer>(_: &Option<DataAsk>, serializer: S) -> Result<S::Ok, S::Error> {
     mistake(
-        "Navis: a `DataTable` goes among the blocks of a page of the application's own, not on a resource's screen, \
-         in a live block, in a header, among a form's fields or in the actions or the footer of another block",
+        "Navis: a `DataTable` goes among the blocks of a page of the application's own, of a resource or of a \
+         record, not on a resource's screen, on the dashboard, in a live block, in a header, among a form's fields or \
+         in the actions or the footer of another block",
     );
     serializer.serialize_none()
 }

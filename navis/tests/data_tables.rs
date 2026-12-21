@@ -9,10 +9,10 @@ use laravel::testing::prelude::*;
 use navis::block::DataTable;
 use navis::testing::PanelTesting;
 use navis::{
-    CanFilter, CanSearch, CanSort, Direction, FilterValue, Page, PageContext, PageSize, Rows, Table, TableAsk,
-    TableData,
+    CanFilter, CanSearch, CanSort, Direction, FilterValue, Page, PageContext, PageSize, RecordContext, Resource, Rows,
+    Table, TableAsk, TableData,
 };
-use support::{User, app_with, sqlite};
+use support::{Product, User, app_with, products, sqlite};
 
 #[derive(Clone, Debug, navis::TableRow)]
 pub struct Trace {
@@ -157,6 +157,25 @@ async fn feed(_cx: PageContext<User>) -> navis::Result<Page> {
 #[navis::page(label = "Outage")]
 async fn outage(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Outage").add(DataTable::<Outage>::new()))
+}
+
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+}
+
+/// The requests of one product, on a page of the product.
+#[navis::page(resource = Products, slug = "traffic", label = "Traffic")]
+async fn traffic(cx: RecordContext<User, Product>) -> navis::Result<Page> {
+    Ok(Page::new(cx.record().name.clone()).add(DataTable::<Traces>::new()))
+}
+
+/// Every product's requests, on a page of the resource.
+#[navis::page(resource = Products, slug = "all-traffic", label = "All traffic")]
+async fn all_traffic(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("All traffic").add(DataTable::<Traces>::new()))
 }
 
 fn admins(cx: &PageContext<User>) -> bool {
@@ -344,4 +363,27 @@ async fn a_failing_read_shows_on_the_page_without_its_details() {
     page.assert_ok()
         .assert_see("This could not be loaded.")
         .assert_dont_see("10.0.0.7");
+}
+
+#[tokio::test]
+async fn a_page_of_a_record_or_of_a_resource_lists_the_rows_at_its_own_address() {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel).await.unwrap();
+    products(&app, 1).await.unwrap();
+    for page in ["/admin/products/1/traffic", "/admin/products/all-traffic"] {
+        let all = app.get(page).acting_as(&admin).await;
+        all.assert_ok().assert_see(&format!("{page}/export"));
+        assert_eq!(shown(&all).len(), 7, "{page}");
+
+        let failed = app.get(format!("{page}?status=500..599")).acting_as(&admin).await;
+        assert_eq!(shown(&failed), ["/orders/3", "/orders/6"], "{page}");
+        failed.assert_see(&format!("{page}?status=500..599"));
+
+        let file = app.get(format!("{page}/export?status=500..")).acting_as(&admin).await;
+        file.assert_ok().assert_header_contains("content-type", "text/csv");
+        assert_eq!(file.text().lines().count(), 3, "{page}");
+    }
+    app.get("/admin/products/9/traffic/export")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 }
