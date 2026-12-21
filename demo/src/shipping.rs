@@ -2,10 +2,11 @@
 //! shown whole by the panel.
 
 use laravel::Enum;
-use navis::block::DataTable;
+use laravel::routing::Params;
+use navis::block::{DataTable, Grid, Stat};
 use navis::{
-    AllRows, CanFilter, CanGroup, CanSearch, CanSort, CanTotal, Currency, Icon, Page, PageContext, PageSize, Rows,
-    Table, TableAsk, TableData,
+    AllRows, CanFilter, CanGroup, CanSearch, CanSort, CanTotal, Columns, Currency, Icon, Page, PageContext, PageSize,
+    Rows, Table, TableAsk, TableData,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,7 @@ impl TableData for ShippingRates {
             .group_rows_by(Rate::zone)
             .page_sizes([PageSize::Rows(10), PageSize::Rows(25)])
             .per_page(PageSize::Rows(10))
+            .row_link(|rate: &Rate| String::from(navis::url::page_for::<shipping_rate>(rate.code.clone())))
     }
 
     async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Rate>> {
@@ -132,4 +134,26 @@ pub async fn shipping_rates(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Shipping rates")
         .description("What each carrier charges, by zone and weight")
         .add(DataTable::<ShippingRates>::new()))
+}
+
+/// One rate of the card, at `/admin/shipping-rate/{code}`: a page with a key, reached from the
+/// table's rows, not from the menu.
+#[navis::page(label = "Shipping rate")]
+pub async fn shipping_rate(_cx: PageContext<User>, Params(code): Params<String>) -> navis::Result<Page> {
+    let rate = rates()
+        .into_iter()
+        .find(|rate| rate.code == code)
+        .ok_or_else(|| laravel::abort(404))?;
+    let price = format!("${}.{:02}", rate.price_cents / 100, rate.price_cents % 100);
+    Ok(Page::new(format!(
+        "{:?} to {:?}, up to {} kg",
+        rate.carrier, rate.zone, rate.up_to_kg
+    ))
+    .description(format!("Rate {}", rate.code))
+    .add(
+        Grid::new(Columns::Three)
+            .add(Stat::new("Price", price).icon(Icon::Wallet))
+            .add(Stat::new("Days", rate.days).icon(Icon::Clock))
+            .add(Stat::new("Tracked", if rate.tracked { "Yes" } else { "No" }).icon(Icon::Truck)),
+    ))
 }

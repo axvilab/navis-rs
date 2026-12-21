@@ -56,7 +56,7 @@ All notable changes to Navis are written down here. The format follows
 - `Panel::login_note("This is a test server")` puts a note above the sign-in form. Its words are
   translated as the panel's own are. See "A note on the sign-in page" in `docs/account.md`.
 - The demo has a "Recent activity" page over orders and notes put together, and a "Shipping rates"
-  page over a rate card held in code.
+  page over a rate card held in code, whose rows open a page with a key, one for each rate.
 
 ### Changed
 
