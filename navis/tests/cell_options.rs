@@ -53,7 +53,7 @@ async fn cells_carry_descriptions_links_tooltips_and_icons(connection: Connectio
         )
         .assert_see("<span class=\"nv-cell-description\">Code SKU-001</span>")
         // The draft's badge has its icon; the others none.
-        .assert_see_in_order(&["Product 03", "<span class=\"nv-badge\" data-color=\"gray\"><svg", "Draft"])
+        .assert_see_in_order(&["Product 03", "<span class=\"nv-badge\" data-color=\"gray\"><svg", "draft"])
         .assert_see("<span class=\"nv-cell-text-icon\"><svg");
     Ok(())
 }

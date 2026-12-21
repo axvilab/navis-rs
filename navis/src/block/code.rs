@@ -276,7 +276,7 @@ impl Code {
 /// A piece of code, with what it is: a keyword, a string, a number, a comment, a key of JSON,
 /// or nothing to colour.
 #[derive(Debug, PartialEq, Serialize)]
-struct Token {
+pub(crate) struct Token {
     #[serde(skip_serializing_if = "str::is_empty")]
     kind: &'static str,
     text: String,
@@ -284,7 +284,7 @@ struct Token {
 
 /// `code` cut into the pieces its colours are drawn by. Plain text and anything left over is a
 /// piece of no kind, so the pieces always hold the code whole.
-fn tokens(code: &str, language: CodeLanguage) -> Vec<Token> {
+pub(crate) fn tokens(code: &str, language: CodeLanguage) -> Vec<Token> {
     let mut tokens: Vec<Token> = Vec::new();
     let mut push = |kind: &'static str, text: &str| match tokens.last_mut() {
         Some(last) if last.kind == kind => last.text.push_str(text),

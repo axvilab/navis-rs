@@ -179,8 +179,8 @@ async fn a_record_pages_details_take_the_columns_kinds(connection: ConnectionCon
     page.assert_ok()
         .assert_see("$10.99")
         .assert_dont_see("1.1k")
-        .assert_see_in_order(&["SKU-001", "Active"])
-        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Active</span>")
+        .assert_see_in_order(&["SKU-001", "active"])
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">active</span>")
         .assert_see("Jan 5, 2026");
     Ok(())
 }

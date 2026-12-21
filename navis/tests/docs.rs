@@ -654,6 +654,53 @@ mod pictures {
     }
 }
 
+/// A colour from the row and code in a cell, from `docs/tables.md`.
+mod visits {
+    use laravel::model::model;
+    use navis::block::CodeLanguage;
+    use navis::{Color, Complete, Table};
+
+    #[model]
+    pub struct Visit {
+        pub id: i64,
+        pub method: String,
+        pub status: i32,
+    }
+
+    #[model]
+    pub struct SlowQuery {
+        pub id: i64,
+        pub sql: String,
+        pub path: Option<String>,
+    }
+
+    fn visits(table: Table<Visit>) -> Table<Visit, impl Complete> {
+        table
+            .column(Visit::method)
+            .badge()
+            .color_for("GET", Color::Success)
+            .color_for("DELETE", Color::Danger)
+            .column(Visit::status)
+            .badge()
+            .color_by(|visit: &Visit| match visit.status {
+                500.. => Some(Color::Danger),
+                400..500 => Some(Color::Warning),
+                _ => None,
+            })
+    }
+
+    fn slow_queries(table: Table<SlowQuery>) -> Table<SlowQuery, impl Complete> {
+        table
+            .column(SlowQuery::sql)
+            .label("Query")
+            .code(CodeLanguage::Sql)
+            .wrap()
+            .column(SlowQuery::path)
+            .code(CodeLanguage::Text)
+            .limit(60)
+    }
+}
+
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;

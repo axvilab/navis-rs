@@ -6,7 +6,7 @@ use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
 use super::{Align, Color, ColumnSpec, Look, of_value, text_of};
-use crate::block::Block;
+use crate::block::{Block, CodeLanguage, Token, tokens};
 use crate::form::probe::ValueShape;
 use crate::icon::Icon;
 pub(crate) use crate::kind::CellContext;
@@ -161,7 +161,7 @@ pub(crate) struct Cell {
     /// The column's name.
     pub name: String,
     pub align: &'static str,
-    /// `text`, `badge`, `icon`, `block`, `picture` or `swatch`.
+    /// `text`, `badge`, `icon`, `block`, `picture`, `swatch` or `code`.
     pub kind: &'static str,
     pub text: String,
     pub color: Option<&'static str>,
@@ -193,6 +193,10 @@ pub(crate) struct Cell {
     pub items: Vec<CellItem>,
     /// What a kind shows as a block.
     pub block: Option<Block>,
+    /// The pieces of a `code` cell's text, each with its colour, and the language they are in.
+    pub tokens: Vec<Token>,
+    #[serde(skip)]
+    language: Option<CodeLanguage>,
     /// The stored picture of a `picture` cell that holds one.
     pub picture: Option<Picture>,
     /// The user may change the value in the table.
@@ -232,6 +236,14 @@ impl Cell {
         if let Some(picture) = &mut self.picture {
             picture.url = crate::form::upload::picture_address(&picture.path, &picture.disk).await;
         }
+    }
+
+    /// Makes `text` what the cell shows, cut into its colours in a cell of code.
+    pub(crate) fn show_text(&mut self, text: String) {
+        if let Some(language) = self.language {
+            self.tokens = tokens(&text, language);
+        }
+        self.text = text;
     }
 
     /// The value alone, in words rather than as an icon, as a heading over rows shows it.
@@ -354,6 +366,8 @@ fn shown<M>(
         tooltip: text_of(&column.tooltip, model),
         lead: None,
         block: None,
+        tokens: Vec::new(),
+        language: None,
         picture: None,
         edit: None,
     };
@@ -368,12 +382,16 @@ fn shown<M>(
     }
     let lead = of_value(look.icons, &plain).or(look.icon);
     cell.lead = lead.map(|icon| icon.svg("nv-icon"));
+    // What the row says wins over what its value does.
+    let by_row = column.color_by.as_ref().and_then(|color| color(model));
+    let color = by_row.or_else(|| of_value(look.colors, &plain));
     let Some(shows) = look.kind else {
-        automatic_cell(&mut cell, look, &value, column.limit, cx);
+        automatic_cell(&mut cell, look, &value, color, column.limit, cx);
         return cell;
     };
     let cx = CellContext {
         seconds: look.seconds,
+        choices: look.choices,
         ..*cx
     };
     let content = shows.show(&value, &cx);
@@ -381,7 +399,7 @@ fn shown<M>(
         cell.leave_empty(column.placeholder.as_deref(), true, &cx);
         return cell;
     }
-    put(&mut cell, content, look, &plain, column.limit, &cx);
+    put(&mut cell, content, look, color, &plain, column.limit, &cx);
     cell
 }
 
@@ -389,6 +407,7 @@ fn shown<M>(
 pub(crate) fn text(look: Look<'_>, value: &CellValue, cx: &CellContext<'_>) -> String {
     let cx = CellContext {
         seconds: look.seconds,
+        choices: look.choices,
         ..*cx
     };
     match look.kind.map(|shows| shows.show(value, &cx)) {
@@ -399,22 +418,36 @@ pub(crate) fn text(look: Look<'_>, value: &CellValue, cx: &CellContext<'_>) -> S
 
 /// A value without a kind, shown by its type: a boolean as an icon, an enum's value in words,
 /// a number, a date or a time as the reader's language writes it, the rest as it is.
-fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Option<usize>, cx: &CellContext<'_>) {
+fn automatic_cell(
+    cell: &mut Cell,
+    look: Look<'_>,
+    value: &CellValue,
+    color: Option<Color>,
+    limit: Option<usize>,
+    cx: &CellContext<'_>,
+) {
     match value {
         CellValue::Boolean(flag) => boolean(cell, *flag, cx),
         // An enum's value in words, translated, as its badge, form and filter read it.
         CellValue::Text(text) if look.choices => {
-            cell.color = of_value(look.colors, text).map(Color::as_str);
+            cell.color = color.map(Color::as_str);
             cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
         }
         other => cell.text = limited(automatic(other, look.seconds, cx), limit),
     }
 }
 
-/// What a kind shows, put in the cell: a badge or an icon takes its own colour, else the
-/// column's for the value.
-fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit: Option<usize>, cx: &CellContext<'_>) {
-    let column_color = || of_value(look.colors, plain);
+/// What a kind shows, put in the cell: a badge or an icon takes its own colour, else `color`,
+/// the column's for the row or the value.
+fn put(
+    cell: &mut Cell,
+    content: CellContent,
+    look: Look<'_>,
+    color: Option<Color>,
+    plain: &str,
+    limit: Option<usize>,
+    cx: &CellContext<'_>,
+) {
     match content.shape {
         Shape::Text => {
             cell.text = limited(content.text, limit);
@@ -425,13 +458,13 @@ fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit
         Shape::Badge => {
             cell.kind = "badge";
             cell.text = content.text;
-            cell.color = Some(content.color.or_else(column_color).unwrap_or(Color::Neutral).as_str());
+            cell.color = Some(content.color.or(color).unwrap_or(Color::Neutral).as_str());
         }
         Shape::Icon(icon) => {
             cell.kind = "icon";
             cell.text = content.text;
             cell.icon = Some(icon.svg("nv-icon"));
-            cell.color = Some(content.color.or_else(column_color).unwrap_or(Color::Neutral).as_str());
+            cell.color = Some(content.color.or(color).unwrap_or(Color::Neutral).as_str());
         }
         Shape::Block(block) => {
             cell.kind = "block";
@@ -455,6 +488,11 @@ fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit
         Shape::Swatch => {
             cell.kind = "swatch";
             cell.text = content.text;
+        }
+        Shape::Code(language) => {
+            cell.kind = "code";
+            cell.language = Some(language);
+            cell.show_text(limited(content.text, limit));
         }
     }
 }

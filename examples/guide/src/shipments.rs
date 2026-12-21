@@ -4,6 +4,7 @@ use laravel::Enum;
 use laravel::model::{BelongsTo, CreateBuilder, model};
 use laravel::time::civil::Date;
 use laravel::time::{Timestamp, ToSpan};
+use navis::block::CodeLanguage;
 use navis::{
     AfterSave, Color, Columns, Complete, Currency, Direction, Form, Icon, PageContext, PageSize, Place, Resource,
     Table, Width, Window,
@@ -142,6 +143,21 @@ impl Resource for Shipments {
     ) -> navis::Result<Shipment> {
         create.set(Shipment::user_id, cx.user().id).await
     }
+}
+
+/// Colours from the row, and a fixed-width font.
+#[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+fn marked(table: Table<Shipment>) -> Table<Shipment, impl Complete> {
+    table
+        .column(Shipment::number)
+        .code(CodeLanguage::Text)
+        .column(Shipment::crates)
+        .badge()
+        .color_by(|shipment: &Shipment| match shipment.crates {
+            500.. => Color::Danger,
+            100..500 => Color::Warning,
+            _ => Color::Neutral,
+        })
 }
 
 /// The same form in tabs, opened in a drawer.

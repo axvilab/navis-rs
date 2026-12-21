@@ -43,7 +43,30 @@ and sums.
 .icon_for(ShipmentStatus::AtSea, Icon::Ship)
 ```
 
-An enum's values show in words. Filters and forms use the same words, colours and icons.
+An enum's values show in words. Filters and forms use the same words, colours and icons. Text and numbers show
+exactly as they are.
+
+`.color_by(..)` works the colour out from the row, for a value that has too many to list:
+
+```rust
+.column(Shipment::crates)
+.badge()
+.color_by(|shipment: &Shipment| match shipment.crates {
+    500.. => Color::Danger,
+    100..500 => Color::Warning,
+    _ => Color::Neutral,
+})
+```
+
+## Code
+
+```rust
+.column(Shipment::number)
+.code(CodeLanguage::Text)
+```
+
+`.code(..)` shows text in a fixed-width font. `CodeLanguage::Text` is the font alone, for a number, a path or a class
+name; `CodeLanguage::Sql` and the others colour the text by its language.
 
 ## Money and numbers
 
@@ -97,7 +120,8 @@ starts shown and may be hidden.
 | `.tooltip(..)` | words where the pointer rests |
 | `.link(..)` | makes the value a link |
 | `.copyable()` | a button that copies the value |
-| `.badge()`, `.color_for(..)`, `.icon_for(..)` | a badge, colours, icons |
+| `.badge()`, `.color_for(..)`, `.color_by(..)`, `.icon_for(..)` | a badge, colours, icons |
+| `.code(..)` | code in its colours, or a fixed-width font |
 | `.image()`, `.round()` | a picture by its path |
 | `.swatch()` | a colour as a dot |
 | `.limit(..)`, `.wrap()` | cut long text, or let it go on over lines |

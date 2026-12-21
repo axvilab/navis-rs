@@ -33,10 +33,11 @@ fn shows_text<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> bool {
     if let Some(many) = &column.many {
         return matches!(many.shows, Many::Titles(_));
     }
+    let plain = column.kind.is_none() || column.is_code();
     if column.leads_to_one() {
-        return column.kind.is_none();
+        return plain;
     }
-    column.kind.is_none() && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
+    plain && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
 }
 
 /// The CSS of the headings and cells of `columns` for their widths: a share of the room to
@@ -369,6 +370,7 @@ impl ViewContext<'_> {
             now: self.now,
             zone: self.zone,
             seconds: false,
+            choices: false,
         }
     }
 
@@ -730,7 +732,7 @@ fn titled<M: std::fmt::Debug>(
         }
         _ => {
             let title = record.titled_as(kind_label);
-            cell.text = cell::limited(title.clone(), column.limit);
+            cell.show_text(cell::limited(title.clone(), column.limit));
             if cell.copy.is_some() {
                 cell.copy = Some(title);
             }

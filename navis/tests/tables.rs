@@ -134,8 +134,8 @@ async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) ->
             "Released on",
         ])
         .assert_see("$40.99")
-        .assert_see("<span class=\"nv-badge\" data-color=\"success\">Active</span>")
-        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"success\">active</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>")
         .assert_see("aria-label=\"Yes\"")
         // Each cell names its column, which a phone shows beside the value; the first is the
         // row's title there.
@@ -317,12 +317,13 @@ async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConf
         .assert_see("Показано з 1 по 10 з 12")
         .assert_see("aria-label=\"Так\"")
         .assert_see("placeholder=\"Пошук\"")
-        // The application's own names for its resource, group, column and values.
+        // The application's own names for its resource, group and column.
         .assert_see("<title>Товари · Harbor Supplies</title>")
         .assert_see("Магазин")
         .assert_see("Назва")
-        .assert_see("<span class=\"nv-badge\" data-color=\"success\">Активний</span>")
-        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>");
+        // Text in a badge stays as it is stored.
+        .assert_see("<span class=\"nv-badge\" data-color=\"success\">active</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>");
     app.get("/admin/products?search=якір")
         .acting_as(&admin)
         .header("accept-language", "uk")

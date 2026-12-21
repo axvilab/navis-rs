@@ -243,7 +243,7 @@
   {%- if p.language or p.copyable | default(false) %}
   <div class="nv-code-head"><span class="nv-code-language">{{ p.language }}</span>{% if p.copyable | default(false) %}{% with cell = {"copy": p.code} %}{% include "navis::partials.cell-copy" %}{% endwith %}{% endif %}</div>
   {%- endif %}
-  <pre class="nv-code-box" tabindex="0"{% if p.language %} aria-label="{{ p.language }}"{% endif %}><code>{% for token in p.tokens %}{% if token.kind | default(none) %}<span class="nv-code-{{ token.kind }}">{{ token.text }}</span>{% else %}{{ token.text }}{% endif %}{% endfor %}</code></pre>
+  <pre class="nv-code-box" tabindex="0"{% if p.language %} aria-label="{{ p.language }}"{% endif %}><code>{{ values.code_tokens(p.tokens) }}</code></pre>
 </div>
 {%- elif node.kind == "json" %}
 {#- Objects and lists fold on `<details>`, so the tree works without the script. -#}

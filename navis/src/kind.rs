@@ -38,7 +38,7 @@ use std::sync::Arc;
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 
-use crate::block::Block;
+use crate::block::{Block, CodeLanguage};
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::Icon;
@@ -106,6 +106,8 @@ pub(crate) enum Shape {
     },
     /// A dot of the colour the text is, `#rgb` or `#rrggbb`.
     Swatch,
+    /// The text in a fixed-width font, coloured by its language.
+    Code(CodeLanguage),
 }
 
 impl CellContent {
@@ -118,8 +120,8 @@ impl CellContent {
         }
     }
 
-    /// The value as a badge, coloured as the column's `.color_for(..)` says for the value, else
-    /// grey, unless [`color`](Self::color) says.
+    /// The value as a badge, coloured as the column's `.color_by(..)` says for the row, else its
+    /// `.color_for(..)` for the value, else grey, unless [`color`](Self::color) says.
     pub fn badge(text: impl Into<String>) -> Self {
         Self {
             shape: Shape::Badge,
@@ -164,6 +166,8 @@ pub struct CellContext<'a> {
     pub(crate) zone: &'a TimeZone,
     /// The column shows times to the second.
     pub(crate) seconds: bool,
+    /// The column holds one of an enum's values.
+    pub(crate) choices: bool,
 }
 
 impl CellContext<'_> {
@@ -309,6 +313,10 @@ impl Shows {
 
     pub(crate) fn is_badge(&self) -> bool {
         self.kind.is::<BadgeKind>()
+    }
+
+    pub(crate) fn is_code(&self) -> bool {
+        self.kind.is::<CodeKind>()
     }
 
     /// Changes the kind, when it is a picture: a definition does while it is built, before
@@ -465,14 +473,47 @@ impl<T: Dated> ColumnKind<T> for SinceKind {
     }
 }
 
-/// The value in words, translated, as a badge coloured by the column's `.color_for(..)`.
-/// `.badge()`.
+/// The value as a badge coloured by the column's `.color_for(..)` or `.color_by(..)`: an enum's
+/// in words, translated, and text as it is. `.badge()`.
 #[derive(Clone, Copy, Debug)]
 pub struct BadgeKind;
 
 impl<T> ColumnKind<T> for BadgeKind {
     fn show(&self, value: &CellValue, cx: &CellContext<'_>) -> CellContent {
-        CellContent::badge(cx.text(&resource::words(&value.plain())))
+        let plain = value.plain();
+        CellContent::badge(if is_text::<T>() && !cx.choices {
+            plain
+        } else {
+            cx.text(&resource::words(&plain))
+        })
+    }
+}
+
+/// Whether `T` is text rather than an enum the database holds as text. By the type's name, as a
+/// kind is given for any `T`, which a `TypeId` can't be asked of.
+fn is_text<T>() -> bool {
+    let name = std::any::type_name::<T>();
+    name == std::any::type_name::<String>() || name == std::any::type_name::<Option<String>>()
+}
+
+/// Text in a fixed-width font, coloured by its language. `.code(CodeLanguage::Sql)`.
+#[derive(Clone, Copy, Debug)]
+pub struct CodeKind {
+    language: CodeLanguage,
+}
+
+impl CodeKind {
+    pub const fn new(language: CodeLanguage) -> Self {
+        Self { language }
+    }
+}
+
+impl<T: Textual> ColumnKind<T> for CodeKind {
+    fn show(&self, value: &CellValue, _cx: &CellContext<'_>) -> CellContent {
+        CellContent {
+            shape: Shape::Code(self.language),
+            ..CellContent::text(value.plain())
+        }
     }
 }
 

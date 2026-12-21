@@ -20,6 +20,10 @@
   {%- else %}<span class="nv-visually-hidden">{{ __("No picture") }}</span>{% endif -%}
 </span>
 {%- endmacro -%}
+{#- Code in the colours of its language, from the pieces the panel cut it into. -#}
+{%- macro code_tokens(tokens) -%}
+{% for token in tokens %}{% if token.kind | default(none) %}<span class="nv-code-{{ token.kind }}">{{ token.text }}</span>{% else %}{{ token.text }}{% endif %}{% endfor %}
+{%- endmacro -%}
 {#- One cell of a column, the same in a table's row, on a record's page (`entry`) and on a related
     card: what its kind shows, inside its link and tooltip, then its copy button and helper.
     `link` is where the value leads when the column says nowhere (a card's first value), `back`
@@ -46,6 +50,7 @@
 {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
 {%- elif cell.kind == "swatch" %}<span class="nv-swatch"{% if not cell.tooltip %} title="{{ cell.text }}"{% endif %}><span class="nv-swatch-dot" style="--nv-swatch: {{ cell.text }}" aria-hidden="true"></span><span class="nv-swatch-text">{{ cell.text }}</span></span>
 {%- elif cell.kind == "block" %}{% with node = cell.block %}{% include "navis::partials.block" %}{% endwith %}
+{%- elif cell.kind == "code" %}{{ lead }}<code class="nv-cell-text nv-cell-code"{% if not cell.tooltip and cell.text | length > 16 %} title="{{ cell.text }}"{% endif %}>{{ code_tokens(cell.tokens) }}</code>
 {%- else %}{{ lead }}<span class="nv-cell-text"{% if not cell.tooltip and not cell.all and cell.text | length > 16 %} title="{{ cell.text }}"{% endif %}>{{ cell.text }}</span>{% if cell.all %}<details class="nv-cell-many"><summary class="nv-cell-more"><span class="nv-cell-more-closed">{{ cell.more }}<span class="nv-visually-hidden"> {{ __("Show all") }}</span></span><span class="nv-cell-more-open">{{ __("Show less") }}</span></summary><span class="nv-cell-all">{{ cell.all }}</span></details>{% elif cell.more %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}
 {%- endif %}
 {%- endset %}

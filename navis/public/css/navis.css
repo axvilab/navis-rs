@@ -1074,6 +1074,7 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-sort-icon.is-sorted { opacity: 1; color: var(--nv-brand-ink); }
 
 .nv-cell-text.is-placeholder { color: var(--nv-muted); }
+.nv-cell-code { font-family: var(--nv-mono); font-size: 0.92em; }
 /* A colour as a dot of it, with a ring that shows on any background. background-color only: a
    colour, never an image to load. Where there is no pointer to rest on it, the value stands
    beside it; a table's cell keeps it for a screen reader. */

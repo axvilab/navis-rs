@@ -47,6 +47,7 @@ pub(crate) mod waterfall;
 
 pub use self::chart::Chart;
 pub use self::code::{Code, CodeLanguage, JsonView};
+pub(crate) use self::code::{Token, tokens};
 pub use self::content::*;
 pub use self::data_table::DataTable;
 pub use self::figures::*;
