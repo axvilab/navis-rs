@@ -1,11 +1,12 @@
 name: Docs
 
 # The code the documentation shows is compiled: `navis/tests/docs.rs` holds that of the pages
-# directly in docs/, `examples/guide` that of the pages in its folders.
+# directly in docs/ (its DuckDB example is in `navis-duckdb/tests/docs.rs`, compiled by ci.yml),
+# `examples/guide` that of the pages in its folders.
 on:
   push:
     branches: [main]
-    paths: &docs ["docs/**", "examples/guide/**", "navis/tests/docs.rs", ".github/workflows/docs.yml"]
+    paths: &docs ["docs/**", "examples/guide/**", "navis/tests/docs.rs", "navis-duckdb/tests/docs.rs", ".github/workflows/docs.yml"]
   pull_request:
     paths: *docs
 

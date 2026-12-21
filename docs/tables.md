@@ -622,3 +622,271 @@ A belongs-to shows the related record's title or one of its columns; a has-many 
 its records' titles, or a count, total, largest, smallest or average of them; a morph-to what its
 record is and the title. See
 [Relations](relations.md#columns).
+
+## Rows from elsewhere
+
+A table can show rows that aren't a resource's records: rows of another database, a file, an API's
+answer, or a list the code holds. Three things make one: a row, the data that reads the rows, and a
+`DataTable` that puts them on a page.
+
+### The row
+
+A row is a struct that derives `navis::TableRow`. Each field is a column, with a typed handle as a
+model's has, `Rate::zone`, and one field, marked `#[table_row(key)]`, tells the rows apart:
+
+```rust
+#[derive(Clone, Debug, navis::TableRow)]
+pub struct Rate {
+    #[table_row(key)]
+    pub code: String,
+    pub carrier: Carrier,
+    pub zone: Zone,
+    pub price_cents: i64,
+    pub days: i64,
+    pub tracked: bool,
+}
+```
+
+### The data
+
+`TableData` says what a row is, what the table looks like, and how to read a page of rows.
+`#[navis::table_data]` builds and checks its table at start, as `#[navis::resource]` does a
+resource's. The table is the same `Table` a resource has, with the same columns and options:
+
+```rust
+#[derive(Default)]
+pub struct SentMail;
+
+#[navis::table_data]
+impl TableData for SentMail {
+    type Row = Mail;
+    type Narrow = ();
+
+    fn table(table: Table<SentMail>) -> Table<SentMail> {
+        table
+            .column(Mail::to)
+            .searchable()
+            .column(Mail::subject)
+            .column(Mail::sent_at)
+            .since()
+            .without_count()
+    }
+
+    async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Mail>> {
+        let page = MailApi::sent(ask.search(), ask.offset(), ask.limit()).await?;
+        Ok(Rows::more(page.mails, page.more))
+    }
+}
+
+impl CanSearch for SentMail {}
+```
+
+`rows` gets a `TableAsk`, what the page asks for, and answers at most `ask.limit()` rows after the
+first `ask.offset()`: with how many there are in all, `Rows::counted(rows, total)`, where the table
+counts them (`ask.counts()`), else with whether more follow, `Rows::more(rows, more)`. The panel does
+what needs no rows: the columns and their looks, the column manager, the filters' forms and chips,
+the links of the pages, the address.
+
+The rest the data does, each part once it says it does. A table that asks for a part its data
+doesn't say it does doesn't compile, and the error names the line to add:
+
+| The table has | The data says | And reads |
+|---|---|---|
+| `.searchable()` columns | `impl CanSearch` | `ask.search()`, or `ask.searched()` for the columns and an enum's values whose words hold it |
+| `.sortable()` columns, `.default_sort(..)` | `impl CanSort` | `ask.sort()`: the column and which way; empty values last |
+| `.filter(..)` | `impl CanFilter` | `ask.filter(Mail::to)` in the column's type, or `ask.filters()` all at once |
+| `.tab(label, kept)` | `impl CanTab` | `ask.tab()`: the `Narrow` of the tab open, an enum of yours |
+| `.footer_sum()` and the other footers | `impl CanTotal` | `ask.footers()`, answered with `Rows::with_footers(..)` |
+| `.group_rows_by(..)` | `impl CanGroup` | `ask.group()` or `ask.group_order()`: a group's rows come together |
+
+A part asked for and never read, such as a sort the data didn't look at, fails the page in a debug
+build and goes to the log in a release one. `count` answers how many rows a tab finds, for the
+number on each tab but the open one; without it the tabs have no numbers. `ask.request()` is the
+page's request, with its user.
+
+### Rows in memory
+
+Rows that fit in memory need none of that work: `AllRows` answers the ask as a resource's list
+answers the same address, with the same search, filters, order, footers, groups and pages. A tab's
+rows are yours to pick, as only you know what it keeps:
+
+```rust
+/// What a tab of the rates keeps.
+pub enum Kept {
+    Tracked,
+}
+
+#[derive(Default)]
+pub struct ShippingRates;
+
+#[navis::table_data]
+impl TableData for ShippingRates {
+    type Row = Rate;
+    type Narrow = Kept;
+
+    fn table(table: Table<ShippingRates>) -> Table<ShippingRates> {
+        table
+            .column(Rate::carrier)
+            .badge()
+            .searchable()
+            .sortable()
+            .column(Rate::zone)
+            .sortable()
+            .column(Rate::price_cents)
+            .money_minor(Currency::USD)
+            .sortable()
+            .footer_range()
+            .column(Rate::days)
+            .sortable()
+            .footer_avg()
+            .filter(Rate::carrier)
+            .filter(Rate::price_cents)
+            .tab("Tracked", Kept::Tracked)
+            .group_rows_by(Rate::carrier)
+    }
+
+    async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Rate>> {
+        Ok(AllRows::new(in_tab(&ask)).rows(&ask))
+    }
+
+    async fn count(&self, ask: TableAsk<'_, Self>) -> navis::Result<Option<u64>> {
+        Ok(Some(AllRows::new(in_tab(&ask)).count(&ask)))
+    }
+}
+
+impl CanSearch for ShippingRates {}
+impl CanSort for ShippingRates {}
+impl CanFilter for ShippingRates {}
+impl CanTab for ShippingRates {}
+impl CanTotal for ShippingRates {}
+impl CanGroup for ShippingRates {}
+
+/// The rates of the tab open.
+fn in_tab(ask: &TableAsk<'_, ShippingRates>) -> Vec<Rate> {
+    let tracked_only = matches!(ask.tab(), Some(Kept::Tracked));
+    rate_card().into_iter().filter(|rate| rate.tracked || !tracked_only).collect()
+}
+```
+
+Text is found whatever its case, whole numbers equal to the search, an enum's values by the words
+they show in; rows of the same value go by their keys, and with no sort asked by their keys, the
+largest first. Two things differ from a resource's list: a group's heading has no count or footers,
+and the case of every alphabet is folded, as PostgreSQL's `ILIKE` folds it, where SQLite's `LIKE`
+folds only that of Latin letters.
+
+### Rows in DuckDB
+
+The crate [navis-duckdb](https://crates.io/crates/navis-duckdb) reads the rows of a DuckDB query
+through [laravel-duckdb](https://crates.io/crates/laravel-duckdb), with one query for each page:
+
+```toml
+[dependencies]
+navis-duckdb = "0.1"
+laravel-duckdb = "0.4"
+```
+
+The row derives `FromRow` too, to be read from DuckDB. `rows` and `count` take the query the rows
+come from and add to it the search, the filters, the tab, the sort, the footers, the groups and the
+page; a tab keeps an `Sql` condition on the query's columns:
+
+```rust
+#[derive(Clone, Debug, duck::FromRow, navis::TableRow)]
+pub struct Trace {
+    #[table_row(key)]
+    pub id: String,
+    pub path: String,
+    pub status: i32,
+    pub took_ms: f64,
+    pub started_at: Timestamp,
+}
+
+#[derive(Default)]
+pub struct Traces;
+
+#[navis::table_data]
+impl TableData for Traces {
+    type Row = Trace;
+    type Narrow = Sql;
+
+    fn table(table: Table<Traces>) -> Table<Traces> {
+        table
+            .column(Trace::path)
+            .searchable()
+            .column(Trace::status)
+            .sortable()
+            .column(Trace::took_ms)
+            .sortable()
+            .footer_avg()
+            .column(Trace::started_at)
+            .since()
+            .sortable()
+            .filter(Trace::status)
+            .tab("Errors", "status >= 500")
+    }
+
+    async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Trace>> {
+        navis_duckdb::rows(&ask, "SELECT * FROM traces WHERE kind = 'request'").await
+    }
+
+    async fn count(&self, ask: TableAsk<'_, Self>) -> navis::Result<Option<u64>> {
+        navis_duckdb::count(&ask, "SELECT * FROM traces WHERE kind = 'request'")
+            .await
+            .map(Some)
+    }
+}
+
+impl CanSearch for Traces {}
+impl CanSort for Traces {}
+impl CanFilter for Traces {}
+impl CanTab for Traces {}
+impl CanTotal for Traces {}
+impl CanGroup for Traces {}
+```
+
+A query with a value binds it: `Sql::new("SELECT * FROM traces WHERE site_id = ").bind(site.id)`. The
+text of an `Sql` is written in the code; every value goes to DuckDB as a bound parameter and every
+column name is a field of the row, quoted, so nothing of the address becomes SQL. Text is searched
+with `ILIKE`; a table that doesn't count reads one row more to know whether another page follows.
+A `Timestamp` field reads a moment, which laravel-duckdb keeps in a `TIMESTAMP` column in UTC; a
+range of days keeps each day as the panel's clock counts it.
+
+### Which reads what
+
+| | Written by hand | `AllRows` | navis-duckdb |
+|---|---|---|---|
+| Search, sort, filters | what you write | all, as a resource's list | all, in the query |
+| Footers, groups | what you write | all | all, in the query |
+| Tabs | your `Narrow` | your `Narrow`: pick the rows before | an `Sql` condition |
+| Numbers on the tabs | your `count` | `AllRows::count` | `navis_duckdb::count` |
+| Pages | `ask.offset()` and `ask.limit()` | sliced from the list | `LIMIT` and `OFFSET` |
+
+### On a page
+
+`DataTable::<ShippingRates>::new()` shows the rows on a [page of your own](pages.md), read from
+`ShippingRates::default()`:
+
+```rust
+#[navis::page(icon = Icon::Truck, label = "Shipping rates")]
+async fn shipping_rates(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Shipping rates").add(DataTable::<ShippingRates>::new()))
+}
+```
+
+The table works as a resource's list: search, filters and their chips, tabs, sorting, pages with or
+without a count, page sizes, the column manager, the CSV download of `.export_csv()` at the page's
+address and `/export`, and a [remembered state](#lists-that-open-as-they-were-left). Whoever may open
+the page sees the rows; a column or a filter with its own `.allowed(..)` shows only to those it lets
+in. When reading the rows fails, the table says it couldn't be loaded and the error goes to the log.
+
+It also goes on a page of a resource or of one of its records, such as a site's checks as a tab of
+the site, and on a [page with a key](pages.md#pages-with-a-key), such as the spans of one trace.
+
+**One table of rows on a page.** The table's state is the page's address, in the words a resource's
+list uses: `search`, `sort`, `page`, `per_page`, `tab`, `group` and the filters by their columns. A
+second table would read the same words, so a page has one; a second stops the page in a debug build,
+and a release build leaves it out and logs it. The page's other blocks show with it. Anywhere else, such as on a
+resource's own screens, on the dashboard, in a live block or in a page's header, a `DataTable` stops
+the page in a debug build and is left out in a release one, with a line in the log.
+
+A `TableData` named like a resource stops the start: the address of its column manager and its
+cookie would be the resource's.
