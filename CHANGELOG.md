@@ -39,8 +39,8 @@ All notable changes to Navis are written down here. The format follows
   number.
 - The crate `navis-duckdb` 0.1.0: a `TableData` over a DuckDB query, through laravel-duckdb.
   `navis_duckdb::rows(&ask, "SELECT * FROM traces")` and `navis_duckdb::count(..)` answer the
-  search, every built-in filter, the sort, the footers, the groups and the pages with one query each,
-  and a tab keeps an `Sql` condition. Every value is a bound parameter.
+  search, every built-in filter, the sort, the footers, the groups and the pages in SQL, in DuckDB
+  itself, and a tab keeps an `Sql` condition. Every value is a bound parameter.
 - Four page blocks. `Waterfall::new(total).bar(Bar::new(label, start, took))` draws bars on a line of
   time, nested with `.depth(..)`, each with its times in words (it reads without JavaScript and to
   screen readers); `Bar` takes `.color`, `.link`, `.badge`, `.note` and `.selected()`, which marks

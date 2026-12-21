@@ -2,8 +2,8 @@
 
 A [Navis](https://github.com/axvilab/navis-rs) table over rows in DuckDB, read through
 [laravel-duckdb](https://github.com/axvilab/laravel-duckdb-rs). The table searches, filters,
-sorts, adds up, groups and pages its rows with one query each, as a resource's list does over its
-records.
+sorts, adds up, groups and pages its rows in SQL, in DuckDB itself, as a resource's list does over
+its records.
 
 ## Install
 

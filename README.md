@@ -317,7 +317,7 @@ Crates named `navis-*`, kept in this repository, add to Navis what not every pan
 
 - [`navis-duckdb`](navis-duckdb): tables over DuckDB queries, through
   [laravel-duckdb](https://crates.io/crates/laravel-duckdb). Search, filters, sort, footers, groups
-  and pages are answered by one query each.
+  and pages are answered in SQL by DuckDB itself, never by reading every row.
 
 ## Support
 
