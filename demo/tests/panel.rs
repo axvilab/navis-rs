@@ -1,12 +1,14 @@
 //! The panel tested over HTTP with `navis::testing`, on the demo's own data.
 
 use app::admin::{
-    Collections, Customers, Orders, Products, StoreCollection, StoreCustomer, StoreOrder, StoreProduct, UNARCHIVE,
+    Addresses, Collections, Customers, Orders, Products, StoreCollection, StoreCustomer, StoreOrder, StoreProduct,
+    UNARCHIVE,
 };
-use app::models::{Category, Collection, Customer, Order, OrderStatus, Product, Status, User};
+use app::models::{Address, Category, Collection, Customer, Order, OrderLine, OrderStatus, Product, Status, User};
 use app::reports::reports;
 use app::seeders::demo;
 use laravel::Application;
+use laravel::testing::MakesHttpRequests;
 use navis::ActionName;
 use navis::testing::PanelTesting;
 
@@ -161,4 +163,70 @@ async fn what_is_taken_is_said_under_its_field(app: Application) -> laravel::Res
     panel.edit::<Customers>(&customer).await.assert_saved();
     panel.edit::<Collections>(&collection).await.assert_saved();
     Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_panel_opens_after_everything_is_deleted(app: Application) -> laravel::Result<()> {
+    let admin = user("demo@example.com").await?;
+    let panel = app.panel_as(&admin);
+    let home = async || {
+        app.get("/admin?_parts=all").acting_as(&admin).await.assert_ok();
+        panel.visit::<reports>().await.assert_ok();
+        for list in [
+            "users",
+            "products",
+            "collections",
+            "customers",
+            "addresses",
+            "orders",
+            "order-lines",
+            "notes",
+        ] {
+            app.get(format!("/admin/{list}")).acting_as(&admin).await.assert_ok();
+        }
+        for order in Order::query().limit(3).get().await? {
+            panel.record::<Orders>(&order).await.assert_ok();
+        }
+        for address in Address::query().limit(3).get().await? {
+            panel.record::<Addresses>(&address).await.assert_ok();
+        }
+        laravel::Result::Ok(())
+    };
+
+    let ordered = OrderLine::query().distinct().pluck(OrderLine::product_id).await?;
+    panel
+        .run_on(ActionName::<Products>::new("delete"), &Product::all().await?)
+        .await;
+    let left: Vec<i64> = Product::all().await?.iter().map(|product| product.id).collect();
+    assert!(
+        !left.is_empty() && left.iter().all(|id| ordered.contains(id)),
+        "only what was ordered stays"
+    );
+    panel
+        .run_on(ActionName::<Customers>::new("delete"), &Customer::all().await?)
+        .await;
+    assert!(Customer::query().exists().await?, "a customer with orders stays");
+    home().await?;
+
+    let orders = Order::all().await?;
+    panel
+        .run_on(ActionName::<Orders>::new("delete"), &orders[..orders.len() / 2])
+        .await;
+    home().await?;
+    panel
+        .run_on(ActionName::<Addresses>::new("delete"), &Address::all().await?)
+        .await;
+    home().await?;
+    panel
+        .run_on(ActionName::<Orders>::new("delete"), &Order::all().await?)
+        .await;
+    assert!(!OrderLine::query().exists().await?, "an order's lines go with it");
+    panel
+        .run_on(ActionName::<Customers>::new("delete"), &Customer::all().await?)
+        .await;
+    panel
+        .run_on(ActionName::<Products>::new("delete"), &Product::all().await?)
+        .await;
+    assert!(!Product::query().exists().await?);
+    home().await
 }

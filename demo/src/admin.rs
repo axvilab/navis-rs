@@ -12,8 +12,8 @@ use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesReques
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
-    MenuGroup, MenuParent, MorphKind, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations,
-    Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
+    MenuGroup, MenuParent, MorphKind, Notice, Operation, PageContext, Parent, Place, RecordContext, RecordView,
+    Relations, Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -106,6 +106,22 @@ impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
     const GROUP: Option<MenuGroup> = Some(SHOP);
+
+    /// What was ordered stays, so that its orders can still name it: it is archived instead.
+    async fn allowed(_cx: &PageContext<User>, operation: Operation<'_, Product>) -> navis::Result<Access> {
+        if let Operation::Delete(product) = operation {
+            let ordered = OrderLine::query().filter(OrderLine::product_id.eq(product.id));
+            if ordered.exists().await? {
+                return Ok(Access::deny("It is on orders: archive it instead"));
+            }
+        }
+        Ok(Access::allow())
+    }
+
+    async fn destroy(_cx: RecordContext<User, Product>, product: Product) -> navis::Result<()> {
+        product.notes().delete().await?;
+        product.delete().await
+    }
 
     fn table(table: Table<Product>) -> Table<Product> {
         table
@@ -483,6 +499,24 @@ impl Resource for Customers {
         Some(format!("{}, {}", customer.email, customer.city))
     }
 
+    /// A customer with orders stays, so that the orders can still name them.
+    async fn allowed(_cx: &PageContext<User>, operation: Operation<'_, Customer>) -> navis::Result<Access> {
+        if let Operation::Delete(customer) = operation
+            && customer.orders().exists().await?
+        {
+            return Ok(Access::deny("They have orders"));
+        }
+        Ok(Access::allow())
+    }
+
+    async fn destroy(_cx: RecordContext<User, Customer>, customer: Customer) -> navis::Result<()> {
+        Address::query()
+            .filter(Address::customer_id.eq(customer.id))
+            .delete()
+            .await?;
+        customer.delete().await
+    }
+
     fn table(table: Table<Customer>) -> Table<Customer> {
         table
             .column(Customer::name)
@@ -757,6 +791,13 @@ impl Resource for Orders {
                 ])
             })
         })
+    }
+
+    /// An order goes with its lines and notes.
+    async fn destroy(_cx: RecordContext<User, Order>, order: Order) -> navis::Result<()> {
+        order.lines().delete().await?;
+        order.notes().delete().await?;
+        order.delete().await
     }
 
     fn table(table: Table<Order>) -> Table<Order> {
