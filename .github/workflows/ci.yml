@@ -33,6 +33,10 @@ jobs:
       - run: cargo fmt --all --check
       # navis-duckdb builds DuckDB from C++ source: its own job below lints it.
       - run: cargo clippy --workspace --exclude navis-duckdb --tests --features navis/sqlite -- -D warnings
+      # The crates' documentation as docs.rs builds it.
+      - run: cargo doc --no-deps -p navis -p navis-macros --features navis/sqlite
+        env:
+          RUSTDOCFLAGS: "-D warnings"
 
   # DuckDB's C++ build takes minutes; the cache keeps it between runs. Runs the conformance suite
   # of `navis/tests/sources.rs` with the DuckDB reader on.
