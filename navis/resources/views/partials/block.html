@@ -219,9 +219,10 @@
   <ol class="nv-waterfall-rows">
     {%- for bar in p.bars %}
     {%- set at = drawn.bars[loop.index0] %}
-    <li class="nv-waterfall-row" style="--nv-depth: {{ bar.depth }}; {{ at.place }}">
+    {%- set selected = bar.selected | default(false) %}
+    <li class="nv-waterfall-row{% if selected %} is-selected{% endif %}" style="--nv-depth: {{ bar.depth }}; {{ at.place }}"{% if selected and not bar.link | default(none) %} aria-current="true"{% endif %}>
       <div class="nv-waterfall-name">
-        <span class="nv-waterfall-label">{% if bar.link | default(none) %}<a class="nv-cell-link" href="{{ bar.link }}">{{ bar.label }}</a>{% else %}{{ bar.label }}{% endif %}</span>
+        <span class="nv-waterfall-label">{% if bar.link | default(none) %}<a class="nv-cell-link" href="{{ bar.link }}"{% if selected %} aria-current="true"{% endif %}>{{ bar.label }}</a>{% else %}{{ bar.label }}{% endif %}</span>
         {%- if bar.badge | default(none) %}{% with node = bar.badge %}{% include "navis::partials.block" %}{% endwith %}{% endif %}
         {%- if bar.note | default(none) %}<span class="nv-waterfall-note">{{ bar.note }}</span>{% endif %}
       </div>

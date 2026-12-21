@@ -48,7 +48,8 @@ pub async fn import_log(_cx: PageContext<User>) -> navis::Result<Page> {
             Bar::new("Insert an order", ms(710), ms(960))
                 .depth(1)
                 .badge(Badge::new("×48"))
-                .note("INSERT INTO orders …"),
+                .note("INSERT INTO orders …")
+                .selected(),
         )
         .bar(
             Bar::new("Send the emails", ms(1670), ms(170))

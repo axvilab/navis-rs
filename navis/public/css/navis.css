@@ -1733,6 +1733,15 @@ a.nv-badge:hover { filter: brightness(0.96); }
   align-items: center;
 }
 .nv-waterfall-row { padding: var(--nv-space-2) 0; border-bottom: 1px solid var(--nv-line); }
+/* The bar picked: marked as the menu marks the open page, its row reaching to the block's edges. */
+.nv-waterfall-row.is-selected {
+  margin-inline: calc(-1 * var(--nv-space-3));
+  padding-inline: var(--nv-space-3);
+  background: var(--nv-brand-soft);
+  box-shadow: inset 3px 0 0 var(--nv-brand);
+}
+[dir="rtl"] .nv-waterfall-row.is-selected { box-shadow: inset -3px 0 0 var(--nv-brand); }
+.nv-waterfall-row.is-selected .nv-waterfall-label { font-weight: 600; }
 .nv-waterfall-name {
   display: flex;
   flex-wrap: wrap;
@@ -1781,6 +1790,7 @@ a.nv-badge:hover { filter: brightness(0.96); }
 }
 @media (forced-colors: active) {
   .nv-waterfall-bar { background: Highlight; forced-color-adjust: none; }
+  .nv-waterfall-row.is-selected { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* Code: its language and the copy button over a box that scrolls sideways. */

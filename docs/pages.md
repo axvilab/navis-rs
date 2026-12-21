@@ -321,6 +321,7 @@ async fn import_log(_cx: PageContext<User>) -> navis::Result<Page> {
 | `.bar(Bar::new(label, start, took))` | a bar that began `start` after the line's start and took `took`, both a `Duration` |
 | `Bar` `.depth(1)` | a step of the bar above it: its name moves in |
 | `Bar` `.color(..)`, `.link(..)`, `.badge(..)`, `.note(..)` | its colour, where a click on its name leads, a badge beside its name (`×48` for a row that stands for many) and a line under it |
+| `Bar` `.selected()` | the bar picked, such as the one whose details the page shows below: its row stands out, and a screen reader hears it as the current one |
 | `Code::new(code)` | code in a box of its own, in a fixed-width font; a long line scrolls inside the box |
 | `.language(CodeLanguage::Sql)` | its colours and the name on its box: `Sql`, `Json`, `Php`, `Rust`, `Go`, `Shell`, or `Text`, the default, in none |
 | `.copyable()` | a button on the box that copies the code |

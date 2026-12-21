@@ -10,7 +10,7 @@ use support::{app_routed, sqlite};
 
 fn waterfall() -> Block {
     Waterfall::new(Duration::from_secs(2))
-        .bar(Bar::new("Read the file", Duration::ZERO, Duration::from_millis(500)))
+        .bar(Bar::new("Read the file", Duration::ZERO, Duration::from_millis(500)).selected())
         .bar(
             Bar::new("Insert rows", Duration::from_millis(500), Duration::from_millis(1250))
                 .depth(1)
@@ -48,6 +48,9 @@ async fn a_waterfall_says_its_times_and_places_its_bars() -> laravel::Result<()>
         .assert_see("<span class=\"nv-waterfall-took\">1.25 s</span>")
         .assert_see("<span class=\"nv-waterfall-start\">from 500 ms</span>")
         .assert_see("<a class=\"nv-cell-link\" href=\"/admin/imports/7\">Insert rows</a>")
+        // The bar picked stands out, and is the current one to a screen reader.
+        .assert_see("<li class=\"nv-waterfall-row is-selected\" style=\"--nv-depth: 0; --nv-bar-start: 0.00%; --nv-bar-width: 25.00%;\" aria-current=\"true\">")
+        .assert_see("<li class=\"nv-waterfall-row\" style=\"--nv-depth: 1;")
         .assert_see("×48")
         .assert_see("insert into orders &lt;values&gt;")
         .assert_see("data-color=\"success\"")
