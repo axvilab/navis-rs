@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-22
+
 ### Added
 
 - `.code(CodeLanguage::Sql)` on a column of text shows it in a fixed-width font with the colours of the
