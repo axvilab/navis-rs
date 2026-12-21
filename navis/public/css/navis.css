@@ -1725,12 +1725,13 @@ a.nv-badge:hover { filter: brightness(0.96); }
 
 /* A row: its name, its times in words and its bar, which stands on the shares the panel worked
    out (`--nv-bar-start`, `--nv-bar-width`); a phone puts the bar under the words. */
-.nv-waterfall { padding: var(--nv-space-4) var(--px); }
+.nv-waterfall { padding: var(--nv-space-4) var(--px); container-type: inline-size; }
 :is(.nv-section-body, .nv-card) > .nv-waterfall { padding: 0; }
 .nv-waterfall-rows { margin: 0; padding: 0; list-style: none; }
 .nv-waterfall-row, .nv-waterfall-axis {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) 7rem minmax(0, 1fr);
+  /* The names take up to two fifths of the row, so an address reads whole; the bars keep the rest. */
+  grid-template-columns: minmax(0, clamp(14rem, 40%, 28rem)) 7rem minmax(0, 1fr);
   gap: var(--nv-space-2) var(--nv-space-6);
   align-items: center;
 }
@@ -1752,8 +1753,26 @@ a.nv-badge:hover { filter: brightness(0.96); }
   min-width: 0;
   padding-inline-start: min(calc(var(--nv-depth, 0) * var(--nv-space-7)), 50%);
 }
-.nv-waterfall-label { min-width: 0; overflow-wrap: anywhere; }
-.nv-waterfall-note { flex-basis: 100%; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); overflow-wrap: anywhere; }
+/* Two lines at most, broken between words or after the parts of an address (the panel puts a
+   `<wbr>` there), inside a word only when nothing else fits; the whole name is its tooltip. */
+.nv-waterfall-label {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.nv-waterfall-note {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nv-muted);
+  font-size: calc(var(--fs) * 0.88);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nv-waterfall-time { display: grid; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .nv-waterfall-start { color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
 .nv-waterfall-track {
@@ -1778,9 +1797,10 @@ a.nv-badge:hover { filter: brightness(0.96); }
 [dir="rtl"] .nv-waterfall-mark { translate: 50%; }
 .nv-waterfall-mark:first-child { translate: none; }
 .nv-waterfall-mark:last-child { justify-self: end; margin: 0; translate: none; }
-/* Between the ends, only the middle mark: a narrow line has no room for more. */
+/* Between the ends, only the middle mark: a narrow line has no room for more. The block's own
+   width decides, not the window's, as a waterfall beside other blocks is narrower. */
 .nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: hidden; }
-@media (min-width: 64rem) {
+@container (min-width: 40rem) {
   .nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: visible; }
 }
 @media (max-width: 39.99rem) {
@@ -4278,6 +4298,20 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-grid > [data-span] { grid-column: span var(--nv-span, 1); }
 /* Cards side by side end on one line, however much each holds. */
 .nv-grid > .nv-block > .nv-section { height: 100%; }
+/* Beside a waterfall, which runs long, the other blocks of the row stay in sight on a wide
+   screen, under the top bar, and scroll inside when they are taller than the window. */
+@media (min-width: 64rem) {
+  .nv-grid:has(> .nv-block .nv-waterfall) > .nv-block:not(:has(.nv-waterfall)) {
+    --nv-stuck-at: calc(var(--h) + var(--gap) * 1.5 + var(--nv-space-4));
+    position: sticky;
+    top: var(--nv-stuck-at);
+    align-self: start;
+    max-height: calc(100dvh - var(--nv-stuck-at) - var(--nv-space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .nv-grid:has(> .nv-block .nv-waterfall) > .nv-block:not(:has(.nv-waterfall)) > .nv-section { height: auto; }
+}
 .nv-grid > [data-span="2"] { --nv-span: 2; }
 .nv-grid > [data-span="3"] { --nv-span: 3; }
 .nv-grid > [data-span="4"] { --nv-span: 4; }
