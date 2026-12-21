@@ -37,7 +37,7 @@ apply doesn't compile:
 - after `.filter(..)` or a setting, a column's option has no column to change;
 - `.money_minor(..)` takes a column of whole numbers, `.money(..)` and `.numeric(..)` of numbers,
   `.date()` and `.since()` of dates or moments, `.time()` and `.with_seconds()` of values with a
-  time of day, `.date_time()` of both, `.limit(..)`, `.wrap()` and `.swatch()` of text, and `.image()` of
+  time of day, `.date_time()` of both, `.limit(..)`, `.wrap()`, `.code(..)` and `.swatch()` of text, and `.image()` of
   stored files' paths;
 - `.kind(..)` takes a kind that shows the column's type: these options are short for the
   built-in kinds of `navis::kind`, and a plugin adds its own ([Plugins: kinds](plugins.md#kinds));
@@ -216,6 +216,53 @@ Forms and filters of the same column show the same words, icons and colours.
 .color_for(OrderStatus::Paid, Color::Success)
 .icon_for(OrderStatus::Shipped, Icon::Truck)
 ```
+
+A badge of a `String` or of a number shows the value exactly as it is. A type of your own that the
+database holds as text reads in words, as an enum does.
+
+## A colour from the row
+
+`.color_by(..)` works the badge's colour out from the row, where listing the values with
+`.color_for(..)` won't do:
+
+```rust
+table
+    .column(Visit::method)
+    .badge()
+    .color_for("GET", Color::Success)
+    .color_for("DELETE", Color::Danger)
+    .column(Visit::status)
+    .badge()
+    .color_by(|visit: &Visit| match visit.status {
+        500.. => Some(Color::Danger),
+        400..500 => Some(Color::Warning),
+        _ => None,
+    })
+```
+
+The closure answers a `Color` or an `Option<Color>`. When both are given, the row's colour wins;
+`None` leaves the value's `.color_for(..)`, or grey. In an enum's column without a badge it colours
+the value's icon, as `.color_for(..)` does. A select of the same column, in a form or a filter,
+knows no row and shows the colours of `.color_for(..)` alone.
+
+## Code in a cell
+
+```rust
+table
+    .column(SlowQuery::sql)
+    .label("Query")
+    .code(CodeLanguage::Sql)
+    .wrap()
+    .column(SlowQuery::path)
+    .code(CodeLanguage::Text)
+    .limit(60)
+```
+
+`.code(..)` shows a column of text in a fixed-width font, in the colours the block
+[`Code`](pages.md) has for the language. `CodeLanguage::Text` is the font alone, for a path, a
+class name or a command. The value stays on one line and ends in an ellipsis unless `.wrap()` lets
+it go on, and `.limit(..)` cuts it; a line break in it shows as a space. A download holds the plain
+text.
 
 ## Pictures and colours
 

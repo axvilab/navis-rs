@@ -116,6 +116,9 @@ pub(crate) fn text_of<M>(text: &Option<RowText<M>>, model: &M) -> Option<String>
     text.as_ref().and_then(|text| text(model))
 }
 
+/// A badge's colour worked out from a row; `None` leaves it to the value's own.
+pub(crate) type RowColor<M> = Arc<dyn Fn(&M) -> Option<Color> + Send + Sync>;
+
 /// Where a column's value comes from.
 pub(crate) enum Read<M> {
     /// A column of the model, and the name of the struct's field that holds it.
@@ -162,6 +165,8 @@ pub(crate) struct ColumnSpec<M> {
     pub kind: Option<Shows>,
     /// A badge's colour for each value, as the value's text.
     pub colors: Vec<(String, Color)>,
+    /// A badge's colour worked out from the row, over the value's.
+    pub color_by: Option<RowColor<M>>,
     /// `None` leaves it to the value's type: text and whole numbers are searched.
     pub searchable: Option<bool>,
     pub sortable: Option<bool>,
@@ -379,6 +384,11 @@ impl<M> ColumnSpec<M> {
         self.kind.as_ref().is_some_and(Shows::is_badge)
     }
 
+    /// Whether the column shows its values as code.
+    pub(crate) fn is_code(&self) -> bool {
+        self.kind.as_ref().is_some_and(Shows::is_code)
+    }
+
     /// Changes the picture the column shows, right after `.image()`.
     pub(super) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {
         if let Some(kind) = &mut self.kind {
@@ -414,6 +424,7 @@ impl<M> ColumnSpec<M> {
             read,
             kind: None,
             colors: Vec::new(),
+            color_by: None,
             searchable: None,
             sortable: None,
             copyable: false,

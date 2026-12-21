@@ -6,6 +6,24 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-22
+
+### Added
+
+- `.code(CodeLanguage::Sql)` on a column of text shows it in a fixed-width font with the colours of the
+  block `Code`; `CodeLanguage::Text` is the font alone, for a path or a class name.
+- `.color_by(|row| ..)` works a badge's colour out from the row, such as an HTTP status's. It wins over `.color_for(..)`; `None` leaves that one.
+
+### Changed
+
+- `.badge()` on a `String` shows the text exactly as it is, neither in words nor translated: "GET" no
+  longer reads "G e t", and "draft" no longer "Draft". An enum still shows in words.
+
+### Fixed
+
+- A `.mark(..)` whose SVG has no `xmlns` shows in the folded sidebar and as the tab's icon.
+- The sidebar's column moves together with the sidebar as it folds, instead of jumping ahead of it.
+
 ## [0.11.1] - 2026-12-22
 
 ### Changed

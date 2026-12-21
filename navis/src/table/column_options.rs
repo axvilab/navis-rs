@@ -2,9 +2,12 @@
 //! and groups.
 
 use super::*;
+use crate::block::CodeLanguage;
 use crate::cursor::TakesAllowed;
 use crate::form::probe::ValueShape;
-use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, SwatchKind, TimeKind};
+use crate::kind::{
+    BadgeKind, CodeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, SwatchKind, TimeKind,
+};
 use crate::page::PageContext;
 use crate::user::PanelUser;
 use crate::value::{Dated, FilePath, Holds, Numerical, Textual, Timed, WholeNumber};
@@ -259,7 +262,9 @@ impl<M: TableOf, C> Table<M, C> {
         self
     }
 
-    /// Shows the value as a badge. Give its colours with [`color_for`](Self::color_for).
+    /// Shows the value as a badge: an enum's in words, text and numbers as they are. Give its
+    /// colours with [`color_for`](Self::color_for), or with [`color_by`](Self::color_by) from the
+    /// row.
     #[must_use]
     pub fn badge(self) -> Self
     where
@@ -283,6 +288,26 @@ impl<M: TableOf, C> Table<M, C> {
         V: serde::Serialize,
     {
         self.spec.colored(value_text(value), color);
+        self
+    }
+
+    /// The badge's colour worked out from the row, where the value alone or a list of its values
+    /// doesn't say it, such as an HTTP status:
+    ///
+    /// ```ignore
+    /// .column(Visit::status)
+    /// .badge()
+    /// .color_by(|visit: &Visit| if visit.status < 400 { Color::Success } else { Color::Danger })
+    /// ```
+    ///
+    /// Where the row gives a colour, it wins over [`color_for`](Self::color_for)'s; `None` leaves
+    /// that one, or grey. In an enum's column without a badge it colours the value's icon.
+    #[must_use]
+    pub fn color_by<R: Into<Option<Color>>>(mut self, color: impl Fn(&M::Row) -> R + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().color_by = Some(Arc::new(move |row| color(row).into()));
         self
     }
 
@@ -415,6 +440,19 @@ impl<M: TableOf, C> Table<M, C> {
         C::Value: Textual,
     {
         self.kept(SwatchKind, None)
+    }
+
+    /// Shows text in a fixed-width font, in the colours of its language as the block
+    /// [`Code`](crate::block::Code) has them: `.code(CodeLanguage::Sql)`.
+    /// `CodeLanguage::Text` is the font alone, for a path or a class name.
+    /// [`wrap`](Self::wrap) and [`limit`](Self::limit) hold as for other text.
+    #[must_use]
+    pub fn code(self, language: CodeLanguage) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Textual,
+    {
+        self.kept(CodeKind::new(language), None)
     }
 
     /// Where the text sits in the cell.

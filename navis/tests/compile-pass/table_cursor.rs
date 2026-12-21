@@ -8,6 +8,7 @@ use laravel::Enum;
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use navis::block::CodeLanguage;
 use navis::{Color, Complete, Currency, Cursor, Direction, Icon, PageSize, Table};
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +77,9 @@ fn totals<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
 fn kinds<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
     table
         .column(Order::total_cents)
+        .badge()
+        .color_by(|order: &Order| if order.total_cents < 0 { Color::Danger } else { Color::Success })
+        .column(Order::total_cents)
         .kind(navis::kind::MinorMoneyKind::new(Currency::USD))
         .computed("twice", |order: &Order| order.total_cents * 2)
         .kind(navis::kind::NumberKind::new(0))
@@ -86,6 +90,7 @@ fn orders(table: Table<Order>) -> Table<Order, impl Complete> {
         .column(Order::number)
         .searchable()
         .sortable()
+        .code(CodeLanguage::Text)
         .limit(12)
         .helper(|order: &Order| (order.status == Status::Paid).then(|| "Paid".to_owned()))
         .tooltip(|order: &Order| order.number.clone())
@@ -100,6 +105,7 @@ fn orders(table: Table<Order>) -> Table<Order, impl Complete> {
         .badge()
         .color_for(Status::Paid, Color::Success)
         .icon_for(Status::Placed, Icon::Clock)
+        .color_by(|order: &Order| (order.total_cents > 100_000).then_some(Color::Warning))
         .column(Order::origin)
         .color_for(Origin::Abroad, Color::Info)
         .column(Order::shipped_on)
