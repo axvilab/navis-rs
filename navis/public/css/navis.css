@@ -1800,7 +1800,7 @@ a.nv-badge:hover { filter: brightness(0.96); }
 /* Between the ends, only the middle mark: a narrow line has no room for more. The block's own
    width decides, not the window's, as a waterfall beside other blocks is narrower. */
 .nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: hidden; }
-@container (min-width: 46rem) {
+@container (min-width: 40rem) {
   .nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: visible; }
 }
 @media (max-width: 39.99rem) {
