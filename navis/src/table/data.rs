@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 
 use super::cursor::{ColumnItem, Complete, FilterItem};
 use super::list::{AnyData, Stored};
-use super::{Direction, Table, TableRow, cell};
+use super::{Direction, GroupSpec, Table, TableRow, cell};
 use crate::kind::{FilterValue, RowFilterKind, ValueOf, value_as};
 
 /// What a [`Table`] is of: a model, whose resource reads its records, or a [`TableData`], which
@@ -177,6 +177,15 @@ by_resource!(CanSearch, CanSort, CanFilter, CanTab, CanTotal, CanGroup);
 /// [`CanTotal`] and [`CanGroup`]. A table asking for a part its data doesn't do doesn't
 /// compile. A part asked for and never read, as a sort the data didn't look at, fails the page
 /// in a debug build and is logged in a release one.
+///
+/// Rows that fit in memory need none of that: [`AllRows`](crate::AllRows) answers the ask as a
+/// resource's list would, search, filters, sort, footers, groups and pages:
+///
+/// ```ignore
+/// async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Trace>> {
+///     Ok(AllRows::new(read_all_traces().await?).rows(&ask))
+/// }
+/// ```
 pub trait TableData: Send + Sync + 'static {
     /// What a row is: a struct that derives [`TableRow`](derive@crate::TableRow).
     type Row: TableRow;
@@ -234,11 +243,16 @@ pub enum TableFooter {
 pub struct TableAsk<'a, S: TableData> {
     pub(crate) request: &'a Request,
     pub(crate) search: Option<&'a str>,
+    /// The columns the search looks in, each with the values of its enum whose words hold the
+    /// search, when it shows an enum's.
+    pub(crate) searched: Vec<(&'a str, Option<Vec<&'static str>>)>,
     pub(crate) sort: Option<(&'a str, Direction)>,
     pub(crate) filters: Vec<(&'a str, FilterValue<Value<'static>>)>,
     pub(crate) tab: Option<&'a S::Narrow>,
     pub(crate) footers: Vec<(&'a str, TableFooter)>,
-    pub(crate) group: Option<&'a str>,
+    pub(crate) group: Option<&'a GroupSpec>,
+    /// The panel's time zone, whose days a range of dates counts.
+    pub(crate) zone: &'a laravel::time::tz::TimeZone,
     pub(crate) offset: u64,
     pub(crate) limit: u64,
     pub(crate) counts: bool,
@@ -343,7 +357,7 @@ impl<S: TableData + CanGroup> TableAsk<'_, S> {
     /// [`sort`](Self::sort) within it; `None` when the rows aren't grouped.
     pub fn group(&self) -> Option<&str> {
         self.seen.group.store(true, Ordering::Relaxed);
-        self.group
+        self.group.map(|group| group.field)
     }
 }
 

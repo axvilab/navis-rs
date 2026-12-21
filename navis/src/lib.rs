@@ -103,8 +103,8 @@ pub use crate::resource::{Adjust, Operation, PanelResource, Resource};
 pub use crate::screen::{Places, Screens};
 pub use crate::search::{SearchResult, SearchTerm};
 pub use crate::table::{
-    CanFilter, CanGroup, CanSearch, CanSort, CanTab, CanTotal, Complete, Cursor, Direction, PageSize, RowActions, Rows,
-    Table, TableAsk, TableData, TableFooter, TableRow, Trigger,
+    AllRows, CanFilter, CanGroup, CanSearch, CanSort, CanTab, CanTotal, Complete, Cursor, Direction, PageSize,
+    RowActions, Rows, Table, TableAsk, TableData, TableFooter, TableRow, Trigger,
 };
 pub use crate::url::PanelAddress;
 pub use crate::value::{Dated, FilePath, Holds, Monetary, Numerical, Ranged, Textual, Timed, Uploaded, WholeNumber};

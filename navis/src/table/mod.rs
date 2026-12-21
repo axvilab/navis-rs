@@ -61,6 +61,7 @@ use crate::kind::{ImageKind, MinorMoneyKind, MoneyKind, Shows};
 pub use crate::look::{Align, ButtonContent, Color, Screen, Width};
 use crate::relation::{Related, RelationKind, RelationSpec};
 
+mod all_rows;
 mod build;
 mod column_options;
 pub mod cursor;
@@ -74,6 +75,7 @@ mod spec;
 mod table_options;
 pub(crate) mod tabs;
 
+pub use self::all_rows::AllRows;
 pub use self::cursor::{
     AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, FooterCursor, ImageCursor,
     NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter,

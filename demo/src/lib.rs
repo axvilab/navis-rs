@@ -10,6 +10,7 @@ pub mod invoices;
 pub mod models;
 pub mod packing;
 pub mod reports;
+pub mod shipping;
 
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
