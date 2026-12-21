@@ -54,6 +54,9 @@ async fn a_waterfall_says_its_times_and_places_its_bars() -> laravel::Result<()>
         .assert_see("×48")
         .assert_see("insert into orders &lt;values&gt;")
         .assert_see("data-color=\"success\"")
+        // A bar without a colour of its own is informational, never the panel's accent.
+        .assert_see("data-color=\"info\"")
+        .assert_dont_see("data-color=\"primary\"")
         .assert_see("aria-hidden=\"true\"><span class=\"nv-waterfall-mark\" style=\"--nv-mark-at: 0%;\">0 ms</span>")
         .assert_see("2 s</span>");
     Ok(())

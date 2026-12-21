@@ -59,7 +59,7 @@ impl Bar {
         bar.insert("start".into(), Value::from(micros(start)));
         bar.insert("took".into(), Value::from(micros(took)));
         bar.insert("depth".into(), Value::from(0));
-        bar.insert("color".into(), Value::from(Color::Primary.as_str()));
+        bar.insert("color".into(), Value::from(Color::Info.as_str()));
         Self(bar)
     }
 
@@ -70,7 +70,8 @@ impl Bar {
         self
     }
 
-    /// Its colour; the panel's primary by default.
+    /// Its colour; informational blue by default, so a plain step never reads as an error in a
+    /// panel whose accent is red.
     pub fn color(mut self, color: Color) -> Self {
         self.0.insert("color".into(), Value::from(color.as_str()));
         self
