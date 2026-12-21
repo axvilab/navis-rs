@@ -230,3 +230,50 @@ async fn the_panel_opens_after_everything_is_deleted(app: Application) -> larave
     assert!(!Product::query().exists().await?);
     home().await
 }
+
+#[laravel::test(app = create)]
+async fn a_phone_names_each_event_by_its_words_not_its_badge(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("<td data-col=\"what\" data-align=\"start\" data-label=\"About\" data-first")
+        .assert_dont_see("data-label=\"What\" data-first");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_latest_activity_has_orders_and_notes(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("data-key=\"order-")
+        .assert_see("data-key=\"note-");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_rate_opens_on_a_page_of_its_own(app: Application) -> laravel::Result<()> {
+    use laravel::testing::prelude::*;
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    panel
+        .visit::<app::shipping::shipping_rates>()
+        .await
+        .assert_ok()
+        .assert_see("/admin/shipping-rate/R-12");
+    let rate = app
+        .get("/admin/shipping-rate/R-01")
+        .acting_as(&user("demo@example.com").await?)
+        .await;
+    rate.assert_ok()
+        .assert_see("Post to Domestic, up to 2 kg")
+        .assert_see("$4.50");
+    app.get("/admin/shipping-rate/R-99")
+        .acting_as(&user("demo@example.com").await?)
+        .await
+        .assert_not_found();
+    Ok(())
+}

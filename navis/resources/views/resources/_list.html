@@ -258,7 +258,7 @@
             {%- for footers in table.footers %}
             {%- set column = table.columns[loop.index0] %}
             <td data-col="{{ column.name }}" data-align="{{ column.align }}" data-label="{{ column.label }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}>
-              {%- for footer in footers %}<span class="nv-total"><span class="nv-total-label">{{ footer.label }}</span> <span class="nv-total-value">{% if footer.to %}<span>{{ footer.text }} –</span> <span>{{ footer.to }}</span>{% else %}{{ footer.text }}{% endif %}</span></span>{% endfor -%}
+              {%- for footer in footers %}<span class="nv-total"><span class="nv-total-label">{{ footer.label }}</span> <span class="nv-total-value{% if footer.to and (footer.text | length) + (footer.to | length) <= 24 %} is-short{% endif %}">{% if footer.to %}<span>{{ footer.text }} –</span> <span>{{ footer.to }}</span>{% else %}{{ footer.text }}{% endif %}</span></span>{% endfor -%}
             </td>
             {%- endfor %}
             {% if table.has_actions %}<td class="nv-actions-cell" data-trailing></td>{% endif %}

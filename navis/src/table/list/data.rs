@@ -517,6 +517,10 @@ where
             let shape = Shape::new(&self.table, Some(&facts), self.withheld(request)?);
             let state = shape.clean(state, cx);
             let (page, tabs) = FromData { data, request }.page(&shape, &state, cx).await?;
+            // A column's heading, footer and width follow what it holds, as the first row's
+            // values say: a model's table learns the same from its first record.
+            let seen = Facts::of_rows_seen(page.rows.first());
+            let shape = Shape::new(&self.table, Some(&seen), self.withheld(request)?);
             // Rows of the application's own have no page, form or actions of the panel's.
             let rights: Vec<RowRights> = page
                 .rows
@@ -537,13 +541,6 @@ where
                 filters: HashMap::new(),
             };
             let mut view = view(&shape, &page, &rights, &[], &related, &state, cx);
-            // A column's heading and footer sit where its cells do, as the first row's values
-            // say: a model's table learns the same from its first record.
-            if let Some(first) = view.rows.first() {
-                for (column, cell) in view.columns.iter_mut().zip(&first.cells) {
-                    column.align = cell.align;
-                }
-            }
             view.tabs = tabs;
             view.grouping = shape.grouping(&state, cx, |_| true);
             shape.head_groups(&mut view, &page, &HashMap::new(), &state, cx);

@@ -321,20 +321,29 @@ async fn notes() -> laravel::Result<()> {
     let text = |texts: &[&'static str; 4], id: i64| texts[usize::try_from(id).unwrap_or(0) % texts.len()];
     for product in Product::query().get().await? {
         if product.id % 3 == 1 {
+            // Written on a day of its own, so the activity shows notes among the orders.
+            let written = date(2026, i8::try_from(product.id % 11 + 1).unwrap_or(1), 14).at(16, 0, 0, 0);
             create!(Note {
                 body: text(&ON_PRODUCTS, product.id),
                 about_type: MorphType::of::<Product>(),
                 about_id: product.id,
+                created_at: Some(laravel::time::tz::TimeZone::UTC.to_timestamp(written)?),
             })
             .await?;
         }
     }
     for order in Order::query().get().await? {
         if order.id % 5 == 1 {
+            // Written the afternoon the order came in.
+            let written = order
+                .placed_at
+                .checked_add(laravel::time::SignedDuration::from_hours(5))
+                .unwrap_or(order.placed_at);
             create!(Note {
                 body: text(&ON_ORDERS, order.id),
                 about_type: MorphType::of::<Order>(),
                 about_id: order.id,
+                created_at: Some(written),
             })
             .await?;
         }
