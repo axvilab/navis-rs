@@ -63,7 +63,7 @@ impl ActionSent {
 pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, action)): Params<(String, String)>,
+    Address((slug, action)): Address<(String, String)>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
@@ -81,7 +81,7 @@ pub(crate) async fn row_action<U: PanelUser>(
 pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, action)): Params<(String, String)>,
+    Address((slug, action)): Address<(String, String)>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
@@ -93,7 +93,7 @@ pub(crate) async fn bulk_action<U: PanelUser>(
 pub(crate) async fn row_action_page<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, action)): Params<(String, String)>,
+    Address((slug, action)): Address<(String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
@@ -411,7 +411,7 @@ pub(super) async fn run_action<U: PanelUser>(
 pub(crate) async fn row_action_options<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, action, field)): Params<(String, String, String)>,
+    Address((slug, action, field)): Address<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
     action_options(&auth, &state, (&slug, &action, &field), Kind::Row, request).await
@@ -421,7 +421,7 @@ pub(crate) async fn row_action_options<U: PanelUser>(
 pub(crate) async fn bulk_action_options<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, action, field)): Params<(String, String, String)>,
+    Address((slug, action, field)): Address<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
     action_options(&auth, &state, (&slug, &action, &field), Kind::Bulk, request).await

@@ -409,7 +409,8 @@ impl<U: PanelUser> Panel<U> {
 
     /// The path the panel lives under. `/admin` by default; `/` puts the panel at the root of
     /// its host, such as an admin on a subdomain of its own, where every address the
-    /// application doesn't route itself is the panel's 404.
+    /// application doesn't route itself, and that is no file of `public/` or a package's asset,
+    /// is the panel's 404.
     #[must_use]
     pub fn path(mut self, path: impl Into<String>) -> Self {
         let path = path.into();
@@ -1307,6 +1308,12 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
 
         let path = settings.path.clone();
+        let slugs: Vec<String> = settings
+            .resources
+            .keys()
+            .chain(settings.pages.keys())
+            .cloned()
+            .collect();
         let attempts = settings.login_attempts;
         let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
         let (profile, search) = (settings.profile.is_some(), settings.search.is_some());
@@ -1390,55 +1397,57 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);
                     }
-                    route.get("/{resource}", routes::list::<U>);
-                    let form = route.post("/{resource}/actions/{action}", routes::row_action::<U>);
-                    form.precognitive()
-                        .middleware(Precognitive::<U>::of(FormRoute::RowAction));
-                    let form = route.post("/{resource}/bulk/{action}", routes::bulk_action::<U>);
-                    form.precognitive()
-                        .middleware(Precognitive::<U>::of(FormRoute::BulkAction));
-                    route.get("/{resource}/actions/{action}", routes::row_action_page::<U>);
-                    route.get("/{resource}/bulk/{action}", routes::bulk_action::<U>);
-                    // Before the fields' actions: `pick` is a picker's, not an action's.
-                    route.post("/{resource}/fields/{field}/pick", routes::choose::<U>);
-                    route.post("/{resource}/{key}/fields/{field}/pick", routes::choose_for_record::<U>);
-                    // So is `_options`: what a field that waits for another offers now.
-                    route.post("/{resource}/fields/{field}/_options", routes::options::<U>);
-                    route.post(
-                        "/{resource}/{key}/fields/{field}/_options",
-                        routes::options_for_record::<U>,
-                    );
-                    route.post(
-                        "/{resource}/actions/{action}/fields/{field}/_options",
-                        routes::row_action_options::<U>,
-                    );
-                    route.post(
-                        "/{resource}/bulk/{action}/fields/{field}/_options",
-                        routes::bulk_action_options::<U>,
-                    );
-                    route.post("/{resource}/fields/{field}/{action}", routes::new_field_action::<U>);
-                    route.post(
-                        "/{resource}/{key}/fields/{field}/{action}",
-                        routes::record_field_action::<U>,
-                    );
-                    route.get("/{resource}/create", routes::create::<U>);
-                    route.get("/{resource}/export", routes::export::<U>);
-                    route.post("/{resource}/export", routes::export_selected::<U>);
-                    let form = route.post("/{resource}", routes::store::<U>);
-                    form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Store));
-                    route.get("/{resource}/{key}/edit", routes::edit::<U>);
-                    route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
-                    let form = route.post("/{resource}/{key}/{page}", routes::record_page_submit::<U>);
-                    form.precognitive()
-                        .middleware(Precognitive::<U>::of(FormRoute::RecordPage));
-                    route.post("/{resource}/{key}/_cells/{column}", routes::cell::<U>);
-                    route.post("/{resource}/{key}/_move", routes::move_row::<U>);
-                    route.get("/{resource}/{key}", routes::show::<U>);
-                    let form = route.post("/{resource}/{key}", routes::update::<U>);
-                    form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Update));
-                    // An address under the panel's path that no route takes is a 404 of the
-                    // panel, drawn as its own with the panel's policy.
-                    route.fallback(|| async { laravel::abort(404) });
+                    // The routes under each resource's and each page's own address, written out by
+                    // name: one made only of parameters, `/{resource}/{key}`, would take every
+                    // address of the host for a panel at the root, the files of `public/` and the
+                    // packages' assets under `/vendor` among them.
+                    for slug in &slugs {
+                        let under = route.prefix(&format!("/{slug}")).middleware(routes::Under::new(slug));
+                        under.group(|route| {
+                            route.get("/", routes::list::<U>);
+                            let form = route.post("/actions/{action}", routes::row_action::<U>);
+                            form.precognitive()
+                                .middleware(Precognitive::<U>::of(FormRoute::RowAction));
+                            let form = route.post("/bulk/{action}", routes::bulk_action::<U>);
+                            form.precognitive()
+                                .middleware(Precognitive::<U>::of(FormRoute::BulkAction));
+                            route.get("/actions/{action}", routes::row_action_page::<U>);
+                            route.get("/bulk/{action}", routes::bulk_action::<U>);
+                            // Before the fields' actions: `pick` is a picker's, not an action's.
+                            route.post("/fields/{field}/pick", routes::choose::<U>);
+                            route.post("/{key}/fields/{field}/pick", routes::choose_for_record::<U>);
+                            // So is `_options`: what a field that waits for another offers now.
+                            route.post("/fields/{field}/_options", routes::options::<U>);
+                            route.post("/{key}/fields/{field}/_options", routes::options_for_record::<U>);
+                            route.post(
+                                "/actions/{action}/fields/{field}/_options",
+                                routes::row_action_options::<U>,
+                            );
+                            route.post(
+                                "/bulk/{action}/fields/{field}/_options",
+                                routes::bulk_action_options::<U>,
+                            );
+                            route.post("/fields/{field}/{action}", routes::new_field_action::<U>);
+                            route.post("/{key}/fields/{field}/{action}", routes::record_field_action::<U>);
+                            route.get("/create", routes::create::<U>);
+                            route.get("/export", routes::export::<U>);
+                            route.post("/export", routes::export_selected::<U>);
+                            let form = route.post("/", routes::store::<U>);
+                            form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Store));
+                            route.get("/{key}/edit", routes::edit::<U>);
+                            route.get("/{key}/{page}", routes::record_page::<U>);
+                            let form = route.post("/{key}/{page}", routes::record_page_submit::<U>);
+                            form.precognitive()
+                                .middleware(Precognitive::<U>::of(FormRoute::RecordPage));
+                            route.post("/{key}/_cells/{column}", routes::cell::<U>);
+                            route.post("/{key}/_move", routes::move_row::<U>);
+                            route.get("/{key}", routes::show::<U>);
+                            let form = route.post("/{key}", routes::update::<U>);
+                            form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Update));
+                        });
+                    }
+                    // An address under the panel's path that no route takes.
+                    route.fallback(routes::nowhere::<U>);
                 });
         });
     }

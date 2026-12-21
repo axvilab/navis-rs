@@ -144,7 +144,7 @@ pub(super) fn more_match(state: &State, lang: &str, count: u64) -> String {
 pub(crate) async fn export_selected<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {

@@ -502,7 +502,7 @@ pub(super) async fn record_tabs<U: PanelUser>(
 pub(crate) async fn record_page<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, name)): Params<(String, String, String)>,
+    Address((slug, key, name)): Address<(String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, request) = split(raw).await?;
@@ -620,7 +620,7 @@ pub(super) async fn page_record(
 pub(crate) async fn record_page_submit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(address): Params<(String, String, String)>,
+    Address(address): Address<(String, String, String)>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     send_record_page(&auth, &state, address, raw, None).await

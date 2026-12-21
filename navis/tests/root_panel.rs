@@ -60,6 +60,32 @@ async fn a_panel_at_the_root_builds_its_addresses_from_there() -> laravel::Resul
     Ok(())
 }
 
+/// At the root the panel's routes take only its own addresses: its script and styles, which the
+/// framework serves where no route matches, still load.
+#[tokio::test]
+async fn a_panel_at_the_root_leaves_the_assets_their_addresses() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.path("/")).await?;
+    let page = app.get("/products").acting_as(&admin).await;
+    page.assert_ok();
+    for (namespace, file) in [("navis-script", "navis.js"), ("navis", "css/navis.css")] {
+        let address = app
+            .scope(async || Ok::<_, laravel::Error>(laravel::url::vendor_asset(namespace, file)))
+            .await?;
+        page.assert_see(address.as_str());
+        app.get(&address).acting_as(&admin).await.assert_ok();
+    }
+    // An address that is neither the panel's nor a file is still the panel's 404.
+    app.get("/vendor/navis-script/nothing.js")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    app.get("/nothing/here/at-all")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_panel_path_is_written_one_way() -> laravel::Result<()> {
     // Slashes around the path don't matter.

@@ -48,7 +48,7 @@ pub(super) fn orders_rows(parent: &dyn AnyResource, list: &crate::relation::List
 pub(crate) async fn move_row<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key)): Params<(String, String)>,
+    Address((slug, key)): Address<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {

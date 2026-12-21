@@ -6,7 +6,7 @@ use super::*;
 pub(crate) async fn list<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     Query(params): Query<ListParams>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
@@ -106,7 +106,7 @@ pub(super) fn fetches_options(request: &Request) -> bool {
 pub(crate) async fn export<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     Query(params): Query<ListParams>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {

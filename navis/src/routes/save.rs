@@ -39,7 +39,7 @@ pub(crate) struct Sent {
 pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     send_new(&auth, &state, slug, raw, None).await
@@ -190,7 +190,7 @@ pub(super) async fn send_new<U: PanelUser>(
 pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(address): Params<(String, String)>,
+    Address(address): Address<(String, String)>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     send_record(&auth, &state, address, raw, None).await

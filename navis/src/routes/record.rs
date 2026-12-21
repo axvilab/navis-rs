@@ -35,7 +35,7 @@ pub(super) async fn cards_and_lists<U: PanelUser>(
 pub(crate) async fn show<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key)): Params<(String, String)>,
+    Address((slug, key)): Address<(String, String)>,
     Query(query): Query<BackQuery>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
