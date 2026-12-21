@@ -609,6 +609,9 @@ pub struct PageRegistration {
     /// The resource it belongs to, and on a record's page the model it takes, its resource's.
     pub resource: Option<fn() -> TypeId>,
     pub record: Option<fn() -> TypeId>,
+    /// Whether its address ends in a key, `/traces/{key}`, which it takes as the framework's
+    /// `Params`: such a page isn't in the menu.
+    pub keyed: bool,
 }
 
 /// A page of the application's own, which `#[navis::page]` adds by itself.
@@ -794,6 +797,7 @@ pub(crate) fn profile<U: PanelUser>() -> &'static PageRegistration {
         badge: None,
         resource: None,
         record: None,
+        keyed: false,
     }))
 }
 

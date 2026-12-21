@@ -473,7 +473,8 @@ pub(crate) fn arranged<'a>(
     let mut pages: Vec<_> = settings
         .pages
         .iter()
-        .filter(|(slug, _)| pages.contains(slug))
+        // A page with a key in its address is reached by links to one of its keys.
+        .filter(|(slug, page)| pages.contains(slug) && !page.keyed)
         .map(|(slug, page)| Placed {
             link: Link::Page(slug, page),
             entry: Some(Entry::Page(page.slug)),

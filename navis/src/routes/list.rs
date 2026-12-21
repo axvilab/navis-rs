@@ -20,7 +20,7 @@ pub(crate) async fn list<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     if let Some(page) = state.0.pages.get(&slug) {
-        return own_page(&state, visit, &slug, page, (parts, &request)).await;
+        return own_page(&state, visit, (&slug, None), page, (parts, &request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
@@ -116,7 +116,7 @@ pub(crate) async fn export<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     if let Some(page) = state.0.pages.get(&slug) {
-        return export_rows(&state, &visit, (&slug, page), (parts, &request)).await;
+        return export_rows(&state, &visit, (&slug, None, page), (parts, &request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let list = ListState::parse(&params, request.uri().query());

@@ -1436,6 +1436,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Store));
                             route.get("/{key}/edit", routes::edit::<U>);
                             route.get("/{key}/{page}", routes::record_page::<U>);
+                            route.get("/{key}/export", routes::page_export::<U>);
                             route.get("/{key}/{page}/export", routes::record_page_export::<U>);
                             let form = route.post("/{key}/{page}", routes::record_page_submit::<U>);
                             form.precognitive()

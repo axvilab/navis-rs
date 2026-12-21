@@ -2107,6 +2107,41 @@ mod time_code_and_data_guide {
     }
 }
 
+/// Pages with a key, from `docs/pages.md`.
+mod pages_with_a_key_guide {
+    use std::time::Duration;
+
+    use laravel::routing::Params;
+    use navis::block::{Button, Waterfall};
+    use navis::{Page, PageContext};
+
+    use crate::support::User;
+
+    struct Trace {
+        name: String,
+        took: Duration,
+    }
+
+    impl Trace {
+        async fn find(id: &str) -> navis::Result<Option<Self>> {
+            Ok((id == "t1").then(|| Self {
+                name: "GET /orders".into(),
+                took: Duration::from_millis(120),
+            }))
+        }
+    }
+
+    #[navis::page(label = "Trace")]
+    async fn trace(_cx: PageContext<User>, Params(id): Params<String>) -> navis::Result<Page> {
+        let trace = Trace::find(&id).await?.ok_or_else(|| laravel::abort(404))?;
+        Ok(Page::new(trace.name).add(Waterfall::new(trace.took)))
+    }
+
+    fn open(id: &str) -> Button {
+        Button::link("Open", navis::url::page_for::<trace>(id))
+    }
+}
+
 /// Blocks with handlers of their own, from `docs/pages.md`.
 mod live_guide {
     use std::time::Duration;

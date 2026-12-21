@@ -4,6 +4,7 @@
 mod support;
 
 use laravel::model::create;
+use laravel::routing::Params;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use navis::block::DataTable;
@@ -176,6 +177,12 @@ async fn traffic(cx: RecordContext<User, Product>) -> navis::Result<Page> {
 #[navis::page(resource = Products, slug = "all-traffic", label = "All traffic")]
 async fn all_traffic(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("All traffic").add(DataTable::<Traces>::new()))
+}
+
+/// The requests of one service, its name the end of the page's address.
+#[navis::page(slug = "service")]
+async fn service(_cx: PageContext<User>, Params(name): Params<String>) -> navis::Result<Page> {
+    Ok(Page::new(name).add(DataTable::<Traces>::new()))
 }
 
 fn admins(cx: &PageContext<User>) -> bool {
@@ -366,10 +373,14 @@ async fn a_failing_read_shows_on_the_page_without_its_details() {
 }
 
 #[tokio::test]
-async fn a_page_of_a_record_or_of_a_resource_lists_the_rows_at_its_own_address() {
+async fn a_page_of_a_record_a_resource_or_a_key_lists_the_rows_at_its_own_address() {
     let (app, admin, _) = app_with(sqlite(), |panel| panel).await.unwrap();
     products(&app, 1).await.unwrap();
-    for page in ["/admin/products/1/traffic", "/admin/products/all-traffic"] {
+    for page in [
+        "/admin/products/1/traffic",
+        "/admin/products/all-traffic",
+        "/admin/service/billing",
+    ] {
         let all = app.get(page).acting_as(&admin).await;
         all.assert_ok().assert_see(&format!("{page}/export"));
         assert_eq!(shown(&all).len(), 7, "{page}");

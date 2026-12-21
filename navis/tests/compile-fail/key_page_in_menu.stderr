@@ -1,0 +1,19 @@
+error: a page with a key in its address isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`; link to it with `navis::url::page_for`
+  --> tests/compile-fail/key_page_in_menu.rs:32:40
+   |
+32 | async fn trace(_cx: PageContext<User>, Params(id): Params<String>) -> navis::Result<Page> {
+   |                                        ^^^^^^
+
+warning: unused import: `laravel::routing::Params`
+ --> tests/compile-fail/key_page_in_menu.rs:3:5
+  |
+3 | use laravel::routing::Params;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `PageContext` and `Page`
+ --> tests/compile-fail/key_page_in_menu.rs:4:24
+  |
+4 | use navis::{MenuGroup, Page, PageContext, Resource};
+  |                        ^^^^  ^^^^^^^^^^^

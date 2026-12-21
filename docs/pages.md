@@ -435,6 +435,30 @@ pages aren't in the menu, so they take no `group`, `sort` or `badge`. Under a re
 `export`, `edit`, `actions`, `bulk` and `fields` are the panel's own addresses, so a page there
 doesn't compile.
 
+## Pages with a key
+
+A page of one row that isn't a record, such as a trace kept in another database or a mail on
+disk, takes the end of its address as the framework's `Params`, of any type the address can be
+read as. The page is at `/admin/trace/{key}`, and an address whose key can't be read, or none at
+all, is a 404:
+
+```rust
+#[navis::page(label = "Trace")]
+async fn trace(_cx: PageContext<User>, Params(id): Params<String>) -> navis::Result<Page> {
+    let trace = Trace::find(&id).await?.ok_or_else(|| laravel::abort(404))?;
+    Ok(Page::new(trace.name).add(Waterfall::new(trace.took)))
+}
+
+fn open(id: &str) -> Button {
+    Button::link("Open", navis::url::page_for::<trace>(id))
+}
+```
+
+Such a page is reached by links, not by the menu, so it takes no `group`, `sort`, `under` or
+`badge`, and `url::page::<trace>()`, an address without its key, doesn't compile. Its forms and its
+table of rows work at its address as on any page, and a form's handler may take the `Params`
+too.
+
 ## Blocks that load later or refresh
 
 A `Live` block has a handler of its own: an `async fn` that takes any extractors, as a page does,
@@ -589,7 +613,8 @@ fn links(order: &Order) -> Vec<Button> {
 `record` leads to the record's own page, or to its form when the resource has none
 (`without_view()`). A page goes by the name of its function: `#[navis::page]` also gives that
 name to a type, which `url::page` takes for a page of the panel or of a resource, and
-`url::record_page` for a page of one record, with the record. Each gives a `PanelAddress`, which
+`url::record_page` for a page of one record, with the record, and `url::page_for` for a page
+[with a key](#pages-with-a-key), with the key. Each gives a `PanelAddress`, which
 `link(..)`, `Done::redirect(..)` and a notice's link take as they take a `String`. A link out of
 the panel stays a string.
 

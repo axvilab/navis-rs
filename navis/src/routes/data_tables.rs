@@ -71,19 +71,21 @@ pub(super) fn stored(state: &State, name: &str) -> laravel::Result<Arc<dyn AnyDa
         .ok_or_else(|| laravel::Error::msg(format!("Navis: the panel has no table of the data `{name}`")))
 }
 
-/// `GET {panel}/{page}/export`: the table of rows on the page, at the state the address asks
-/// for, as CSV, for whoever may open the page, when the table offers that.
+/// `GET {panel}/{page}/export`, or `GET {panel}/{page}/{key}/export` for a page with a key in its
+/// address: the table of rows on the page, at the state the address asks for, as CSV, for whoever
+/// may open the page, when the table offers that.
 pub(super) async fn export_rows<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
-    (slug, page): (&str, &crate::page::PageRegistration),
+    (slug, key, page): (&str, Option<&str>, &crate::page::PageRegistration),
     (parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
+    let here = own_address(slug, page, key)?;
     if !visit.pages.iter().any(|seen| seen == slug) {
         return Err(laravel::abort(403));
     }
     let context = crate::page::ErasedPage::current(request)?;
-    export_page_rows(state, visit, (page, context, &format!("/{slug}")), (parts, request)).await
+    export_page_rows(state, visit, (page, context, &here), (parts, request)).await
 }
 
 /// The table of rows on `page`, built with `context`, at the page's address `here`, as CSV: what
