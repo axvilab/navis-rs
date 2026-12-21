@@ -6,6 +6,11 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A `.mark(..)` whose SVG has no `xmlns` shows in the folded sidebar and as the tab's icon.
+- The sidebar's column moves together with the sidebar as it folds, instead of jumping ahead of it.
+
 ## [0.11.1] - 2026-12-22
 
 ### Changed

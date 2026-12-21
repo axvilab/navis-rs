@@ -626,8 +626,14 @@ fn first_badge(items: &[Value]) -> Value {
         .map_or(Value::Null, |badge| badge["color"].clone())
 }
 
-/// SVG markup as the data part of a `data:` address.
+/// SVG markup as the data part of a `data:` address. As a picture of its own the SVG needs its
+/// namespace, which markup written for a page often leaves out.
 fn data_url(svg: &str) -> String {
+    let svg = if svg.contains("xmlns=") {
+        svg.to_owned()
+    } else {
+        svg.replacen("<svg", "<svg xmlns='http://www.w3.org/2000/svg'", 1)
+    };
     svg.replace('%', "%25")
         .replace('#', "%23")
         .replace('<', "%3C")
@@ -657,7 +663,7 @@ pub(crate) fn initials_of(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, hue_of, initials_of};
+    use super::{Notice, data_url, hue_of, initials_of};
 
     #[test]
     fn a_notice_kept_before_it_had_buttons_is_read() {
@@ -672,6 +678,16 @@ mod tests {
         assert_eq!(initials_of("[SYSTEM] admin"), "SA");
         assert_eq!(initials_of("dana morgan smith"), "DM");
         assert_eq!(initials_of(""), "");
+    }
+
+    #[test]
+    fn a_mark_without_its_namespace_is_still_a_picture() {
+        let named = "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'/%3E";
+        assert_eq!(data_url(r#"<svg viewBox="0 0 9 9"/>"#), named);
+        assert_eq!(
+            data_url(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>"#),
+            named
+        );
     }
 
     #[test]

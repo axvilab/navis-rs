@@ -172,6 +172,13 @@
 
 /* ---- Shell ------------------------------------------------------------------- */
 
+/* A length the browser can animate: the painted column moves together with the sidebar as it folds. */
+@property --nv-shell-side {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 .nv-shell {
   /* The sidebar is as tall as the window and sticks; the shell paints its column the rest of
      the way down, so a page longer than the window keeps the sidebar's colour to its end. */
@@ -179,7 +186,7 @@
   display: grid;
   grid-template-columns: var(--nv-sidebar) minmax(0, 1fr);
   min-height: 100vh;
-  transition: grid-template-columns 0.18s ease;
+  transition: grid-template-columns 0.18s ease, --nv-shell-side 0.18s ease;
   background: linear-gradient(to right, var(--nv-surface) calc(var(--nv-shell-side) - 1px),
     var(--nv-line) 0 var(--nv-shell-side), transparent 0) no-repeat;
 }
