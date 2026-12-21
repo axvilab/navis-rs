@@ -3,12 +3,12 @@
 use laravel::auth::{Access, policy};
 use laravel::db::Builder;
 use laravel::hash::{self, Password};
-use laravel::http::UploadedFile;
+use laravel::http::{Request, UploadedFile};
 use laravel::model::{CreateBuilder, MorphType, joined};
 use laravel::queue;
 use laravel::time::civil::{Date, Time};
 use laravel::time::{SignedDuration, Timestamp};
-use laravel::validation::Sometimes;
+use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesRequest};
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
@@ -436,7 +436,7 @@ impl Resource for Users {
 
 /// What the customer form may write.
 #[laravel::input(fills = Customer)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreCustomer {
     #[validate(required, max_length(80))]
     pub name: String,
@@ -446,6 +446,18 @@ pub struct StoreCustomer {
     pub city: String,
     #[fill(skip)]
     pub wishlist: Vec<i64>,
+}
+
+impl ValidatesRequest for StoreCustomer {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The customer being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("email", [Rule::unique(Customer::email).ignore(key)]))
+    }
 }
 
 /// The shop's customers, which the orders pick from. A customer's page shows what they bought
@@ -526,12 +538,24 @@ impl Resource for Customers {
 
 /// What the collection form may write.
 #[laravel::input(fills = Collection)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreCollection {
     #[validate(required, max_length(60))]
     pub name: String,
     #[validate(regex(r"\A#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\z"))]
     pub color: Option<String>,
+}
+
+impl ValidatesRequest for StoreCollection {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The collection being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("name", [Rule::unique(Collection::name).ignore(key)]))
+    }
 }
 
 /// The collections the shop shows products in, in the order the shop shows them, each with the
@@ -642,7 +666,7 @@ pub struct OrderFormLine {
 
 /// What the order form may write.
 #[laravel::input(fills = Order)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreOrder {
     #[validate(required, max_length(20))]
     pub number: String,
@@ -655,6 +679,18 @@ pub struct StoreOrder {
     #[fill(skip)]
     #[validate(max_items(20))]
     pub lines: Vec<OrderFormLine>,
+}
+
+impl ValidatesRequest for StoreOrder {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The order being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("number", [Rule::unique(Order::number).ignore(key)]))
+    }
 }
 
 /// What a refund asks.

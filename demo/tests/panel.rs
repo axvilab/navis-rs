@@ -1,7 +1,9 @@
 //! The panel tested over HTTP with `navis::testing`, on the demo's own data.
 
-use app::admin::{Orders, Products, StoreProduct, UNARCHIVE};
-use app::models::{Category, Customer, Order, OrderStatus, Product, Status, User};
+use app::admin::{
+    Collections, Customers, Orders, Products, StoreCollection, StoreCustomer, StoreOrder, StoreProduct, UNARCHIVE,
+};
+use app::models::{Category, Collection, Customer, Order, OrderStatus, Product, Status, User};
 use app::reports::reports;
 use app::seeders::demo;
 use laravel::Application;
@@ -126,5 +128,37 @@ async fn a_refund_needs_a_reason(app: Application) -> laravel::Result<()> {
         .await?;
 
     panel.run(REFUND, &paid).await.assert_invalid(&["reason"]);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn what_is_taken_is_said_under_its_field(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    let order = Order::query().first_or_fail().await?;
+    let customer = Customer::query().first_or_fail().await?;
+    let collection = Collection::query().first_or_fail().await?;
+
+    let taken = panel
+        .create::<Orders>()
+        .fill(StoreOrder::number, order.number.as_str())
+        .fill(StoreOrder::customer_id, customer.id)
+        .fill(StoreOrder::status, OrderStatus::Placed)
+        .fill(StoreOrder::total_cents, 4_900)
+        .fill(StoreOrder::placed_at, order.placed_at);
+    taken.await.assert_invalid(&["number"]);
+    let taken = panel
+        .create::<Customers>()
+        .fill(StoreCustomer::name, "Olena")
+        .fill(StoreCustomer::email, customer.email.as_str())
+        .fill(StoreCustomer::city, "Kyiv");
+    taken.await.assert_invalid(&["email"]);
+    let taken = panel
+        .create::<Collections>()
+        .fill(StoreCollection::name, collection.name.as_str());
+    taken.await.assert_invalid(&["name"]);
+
+    panel.edit::<Orders>(&order).await.assert_saved();
+    panel.edit::<Customers>(&customer).await.assert_saved();
+    panel.edit::<Collections>(&collection).await.assert_saved();
     Ok(())
 }
