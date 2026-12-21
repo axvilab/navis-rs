@@ -484,8 +484,9 @@ pub(crate) struct Label {
 }
 
 /// `errors` with each field named by its label in `labels` (the field's name and its label in
-/// `lang`), and the framework's messages translated. A message the panel doesn't know, such as
-/// one the application wrote, keeps its words, with the field's name in words put as its label.
+/// `lang`), and the framework's messages translated. Another of the framework's messages gets the
+/// label in place of the field's name in words; a message the application wrote is shown as
+/// written.
 pub(crate) fn relabel<F: AsRef<str>>(
     errors: laravel::validation::InvalidInput,
     labels: &[(F, Label)],
@@ -592,7 +593,20 @@ fn relabelled(message: &str, words: &str, label: &Label, i18n: &I18n, lang: &str
             return i18n.get(lang, template, &values);
         }
     }
-    replace_word(message, words, &label.text)
+    if said_by_the_framework(message, words) {
+        return replace_word(message, words, &label.text);
+    }
+    message.to_owned()
+}
+
+/// Whether `message` is said the way the framework's own messages about the field named `words`
+/// are, such as "The password field must match password confirmation.", which the panel has no
+/// template of. A message the application wrote is not, even when it names the field.
+fn said_by_the_framework(message: &str, words: &str) -> bool {
+    let Some(rest) = message.strip_prefix("The ").and_then(|rest| rest.strip_prefix(words)) else {
+        return false;
+    };
+    rest.starts_with(" field ") || rest.starts_with(" must ")
 }
 
 /// The values of a template's placeholders in `message`, when the message is the template with
@@ -699,16 +713,23 @@ mod tests {
     }
 
     /// A framework message is found by its template and said again with the field's label, in
-    /// the language asked; a message the panel doesn't know only gets the label.
+    /// the language asked; one the panel has no template of only gets the label; a message the
+    /// application wrote is shown as written, also where it names the field.
     #[test]
     fn messages_name_a_field_by_its_label() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
-        let labels = [("customer_id", label("Customer")), ("name", label("Name"))];
+        let labels = [
+            ("customer_id", label("Customer")),
+            ("name", label("Name")),
+            ("bot_token", label("Bot token")),
+        ];
         let errors = laravel::validation::InvalidInput::new()
             .with("customer_id", "The customer id field is required.")
             .with("name", "The name field must be at least 3 characters.")
             .with("name", "The name field must be at least 3.")
+            .with("name", "The name field must match name confirmation.")
             .with("name", "The name has a word the shop doesn't sell.")
+            .with("bot_token", "Telegram needs a bot token.")
             .with("other", "The other field is required.");
         let en = relabel(errors.clone(), &labels, &i18n, "en");
         assert_eq!(en.errors()["customer_id"], ["The Customer field is required."]);
@@ -717,9 +738,11 @@ mod tests {
             [
                 "The Name field must be at least 3 characters.",
                 "The Name field must be at least 3.",
-                "The Name has a word the shop doesn't sell.",
+                "The Name field must match name confirmation.",
+                "The name has a word the shop doesn't sell.",
             ]
         );
+        assert_eq!(en.errors()["bot_token"], ["Telegram needs a bot token."]);
         assert_eq!(en.errors()["other"], ["The other field is required."]);
         let uk = relabel(errors, &labels, &i18n, "uk");
         assert_eq!(uk.errors()["customer_id"], ["Поле «Customer» обов’язкове."]);
