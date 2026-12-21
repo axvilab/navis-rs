@@ -1730,7 +1730,8 @@ a.nv-badge:hover { filter: brightness(0.96); }
 .nv-waterfall-rows { margin: 0; padding: 0; list-style: none; }
 .nv-waterfall-row, .nv-waterfall-axis {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) 7rem minmax(0, 1fr);
+  /* The names take up to two fifths of the row, so an address reads whole; the bars keep the rest. */
+  grid-template-columns: minmax(0, clamp(14rem, 40%, 28rem)) 7rem minmax(0, 1fr);
   gap: var(--nv-space-2) var(--nv-space-6);
   align-items: center;
 }
@@ -1752,8 +1753,26 @@ a.nv-badge:hover { filter: brightness(0.96); }
   min-width: 0;
   padding-inline-start: min(calc(var(--nv-depth, 0) * var(--nv-space-7)), 50%);
 }
-.nv-waterfall-label { min-width: 0; overflow-wrap: anywhere; }
-.nv-waterfall-note { flex-basis: 100%; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); overflow-wrap: anywhere; }
+/* Two lines at most, broken between words or after the parts of an address (the panel puts a
+   `<wbr>` there), inside a word only when nothing else fits; the whole name is its tooltip. */
+.nv-waterfall-label {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.nv-waterfall-note {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nv-muted);
+  font-size: calc(var(--fs) * 0.88);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nv-waterfall-time { display: grid; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .nv-waterfall-start { color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
 .nv-waterfall-track {

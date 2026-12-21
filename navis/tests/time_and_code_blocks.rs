@@ -19,6 +19,11 @@ fn waterfall() -> Block {
                 .badge(Badge::new("×48"))
                 .note("insert into orders <values>"),
         )
+        .bar(Bar::new(
+            "GET /api/orders?page=<2>&sort=id",
+            Duration::from_millis(1750),
+            Duration::from_millis(250),
+        ))
         .into()
 }
 
@@ -58,7 +63,11 @@ async fn a_waterfall_says_its_times_and_places_its_bars() -> laravel::Result<()>
         .assert_see("data-color=\"info\"")
         .assert_dont_see("data-color=\"primary\"")
         .assert_see("aria-hidden=\"true\"><span class=\"nv-waterfall-mark\" style=\"--nv-mark-at: 0%;\">0 ms</span>")
-        .assert_see("2 s</span>");
+        .assert_see("2 s</span>")
+        // A long name breaks after the parts of an address, never inside what was typed, and
+        // keeps the whole of it as its tooltip; so does the note.
+        .assert_see("<span class=\"nv-waterfall-label\" title=\"GET /api/orders?page=&lt;2&gt;&amp;sort=id\">GET /<wbr>api/<wbr>orders?<wbr>page=&lt;2&gt;&amp;<wbr>sort=id</span>")
+        .assert_see("<span class=\"nv-waterfall-note\" title=\"insert into orders &lt;values&gt;\">");
     Ok(())
 }
 

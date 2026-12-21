@@ -222,9 +222,12 @@
     {%- set selected = bar.selected | default(false) %}
     <li class="nv-waterfall-row{% if selected %} is-selected{% endif %}" style="--nv-depth: {{ bar.depth }}; {{ at.place }}"{% if selected and not bar.link | default(none) %} aria-current="true"{% endif %}>
       <div class="nv-waterfall-name">
-        <span class="nv-waterfall-label">{% if bar.link | default(none) %}<a class="nv-cell-link" href="{{ bar.link }}"{% if selected %} aria-current="true"{% endif %}>{{ bar.label }}</a>{% else %}{{ bar.label }}{% endif %}</span>
+        {#- A long name breaks between the parts of an address, shows two lines and the whole of it
+            where the pointer rests; a screen reader reads all of it. -#}
+        {%- set label %}{% for part in at.label %}{% if not loop.first %}<wbr>{% endif %}{{ part }}{% endfor %}{% endset %}
+        <span class="nv-waterfall-label" title="{{ bar.label }}">{% if bar.link | default(none) %}<a class="nv-cell-link" href="{{ bar.link }}"{% if selected %} aria-current="true"{% endif %}>{{ label }}</a>{% else %}{{ label }}{% endif %}</span>
         {%- if bar.badge | default(none) %}{% with node = bar.badge %}{% include "navis::partials.block" %}{% endwith %}{% endif %}
-        {%- if bar.note | default(none) %}<span class="nv-waterfall-note">{{ bar.note }}</span>{% endif %}
+        {%- if bar.note | default(none) %}<span class="nv-waterfall-note" title="{{ bar.note }}">{{ bar.note }}</span>{% endif %}
       </div>
       <div class="nv-waterfall-time"><span class="nv-waterfall-took">{{ time(at.took) }}</span> <span class="nv-waterfall-start">{{ __("from :time", time=time(at.start)) }}</span></div>
       <div class="nv-waterfall-track" aria-hidden="true"><span class="nv-waterfall-bar" data-color="{{ bar.color }}"></span></div>

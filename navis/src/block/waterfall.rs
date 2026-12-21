@@ -120,8 +120,28 @@ struct Kept {
 
 #[derive(Deserialize)]
 struct KeptBar {
+    label: String,
     start: u64,
     took: u64,
+}
+
+/// `label` in pieces that each end where a line may break: after `/`, `?`, `&` and `·`, as an
+/// address or a route reads. The template puts a `<wbr>` between them, so a long address breaks
+/// between its parts, not inside a word.
+fn breakable(label: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut from = 0;
+    for (at, character) in label.char_indices() {
+        if matches!(character, '/' | '?' | '&' | '·') {
+            let end = at + character.len_utf8();
+            parts.push(&label[from..end]);
+            from = end;
+        }
+    }
+    if from < label.len() {
+        parts.push(&label[from..]);
+    }
+    parts
 }
 
 /// `navis_waterfall(props)` in a template: where each bar stands on the line, as shares of it,
@@ -151,6 +171,7 @@ impl Kept {
                 let start = share(bar.start);
                 let width = share(bar.start.saturating_add(bar.took)) - start;
                 serde_json::json!({
+                    "label": breakable(&bar.label),
                     "start": time_of(bar.start, formats),
                     "took": time_of(bar.took, formats),
                     "place": format!("--nv-bar-start: {start:.2}%; --nv-bar-width: {width:.2}%;"),
@@ -196,10 +217,12 @@ mod tests {
             total: 2_000_000,
             bars: vec![
                 KeptBar {
+                    label: String::new(),
                     start: 500_000,
                     took: 250_000,
                 },
                 KeptBar {
+                    label: String::new(),
                     start: 1_900_000,
                     took: 900_000,
                 },
@@ -223,6 +246,18 @@ mod tests {
             serde_json::json!({ "amount": "1", "unit": "s" })
         );
         assert_eq!(view["marks"][4]["time"]["amount"], "2");
+    }
+
+    #[test]
+    fn a_label_breaks_after_the_parts_of_an_address() {
+        assert_eq!(
+            breakable("GET /api/orders?page=2&sort=-id"),
+            ["GET /", "api/", "orders?", "page=2&", "sort=-id"]
+        );
+        assert_eq!(breakable("storefront · checkout"), ["storefront ·", " checkout"]);
+        assert_eq!(breakable("plain words"), ["plain words"]);
+        assert_eq!(breakable("ends/"), ["ends/"]);
+        assert!(breakable("").is_empty());
     }
 
     #[test]
@@ -255,7 +290,11 @@ mod tests {
     fn a_line_of_no_time_keeps_its_bars_at_the_start() {
         let kept = Kept {
             total: 0,
-            bars: vec![KeptBar { start: 10, took: 10 }],
+            bars: vec![KeptBar {
+                label: String::new(),
+                start: 10,
+                took: 10,
+            }],
         };
         let view = kept.view(&Formats::new("en"));
         assert_eq!(
