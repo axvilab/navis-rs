@@ -460,6 +460,10 @@ Such a page is reached by links, not by the menu, so it takes no `group`, `sort`
 [table of rows](tables.md#on-a-page) work at its address as on any page, and a form's handler may take the `Params`
 too.
 
+Two keys are taken by the addresses every page and resource has: `/admin/trace/create` and
+`/admin/trace/export` never reach the page, so a key that may be `create` or `export` needs a prefix
+or another form, such as `/admin/trace/t-export`.
+
 ## Blocks that load later or refresh
 
 A `Live` block has a handler of its own: an `async fn` that takes any extractors, as a page does,
