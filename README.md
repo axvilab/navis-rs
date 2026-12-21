@@ -44,7 +44,7 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
 
 ```toml
 [dependencies]
-navis = { version = "0.10", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.11", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:
@@ -160,6 +160,10 @@ one of them.
 
 **Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
 in chunks so large tables don't fill memory, or of the rows selected.
+
+**Rows from elsewhere.** The same table over rows that aren't records: another database, an API, a
+file or a list in memory. You read a page of rows; the panel draws the search, filters, tabs, sort,
+pages and the download, and a table that asks for what your rows can't do doesn't compile.
 
 **Scoping.** A resource can say which records a user sees; lists, exports, actions, edits and
 every relation named in `relations(..)` that leads to it follow it. A foreign key whose relation
@@ -306,6 +310,14 @@ Panel::<User>::new()
 
 Navis also works with strict templates: an application may set MiniJinja's
 `UndefinedBehavior::Strict` in its views hook, and every Navis page still renders.
+
+## Extensions
+
+Crates named `navis-*`, kept in this repository, add to Navis what not every panel needs:
+
+- [`navis-duckdb`](navis-duckdb): tables over DuckDB queries, through
+  [laravel-duckdb](https://crates.io/crates/laravel-duckdb). Search, filters, sort, footers, groups
+  and pages are answered by one query each.
 
 ## Support
 

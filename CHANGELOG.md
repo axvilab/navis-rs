@@ -6,16 +6,72 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
+### Breaking
+
+- A validation message the application wrote is shown as written. Before, the field's name in words
+  in it was swapped for the field's label ("needs a bot token" became "needs a bot Bot token"); a
+  message that wants the label names it itself. The framework's own messages still name the field by
+  its label.
+
 ### Added
 
+- Tables over rows that aren't a resource's records: rows of another database, a file, an API or a
+  list in memory. A row derives `navis::TableRow` (`#[table_row(key)]` marks its key, and its fields
+  are typed column handles, `Trace::status`); a `TableData` (`#[navis::table_data]`) gives it the same
+  `Table` a resource has and reads a page of rows from a `TableAsk`: search, sort, filters, tab,
+  footers, group, offset, limit and whether to count. It answers `Rows::counted(..)` or
+  `Rows::more(..)`, footers with `.with_footers(..)`, and tab numbers from `count`. Each part is
+  switched on by a marker (`CanSearch`, `CanSort`, `CanFilter`, `CanTab`, `CanTotal`, `CanGroup`): a
+  table that asks for a part its data doesn't do doesn't compile, and a part asked for and never read
+  fails the page in a debug build. The table is built and checked at start. See "Rows from
+  elsewhere" in `docs/tables.md`.
+- `DataTable::<Traces>::new()` shows those rows on a page, as a resource's list: search, filters and
+  their chips, tabs, sorting, pages with or without a count, page sizes, the column manager, the CSV
+  download at the page's address and `/export`, and a remembered state. It goes on a page of the
+  application's own, of a resource, of a record, and on a page with a key. A page has one
+  `DataTable`, whose state is the page's address. A read that fails shows "This could not be loaded."
+  in the table's place and goes to the log. A `TableData` named like a resource stops the start.
+- `AllRows::new(rows).rows(&ask)` answers a `TableData` from rows held in memory exactly as a
+  resource's list answers the same address: search, every built-in filter, sort with empty values
+  last, groups, footers and pages, counted or not; `AllRows::new(rows).count(&ask)` gives a tab its
+  number.
+- The crate `navis-duckdb` 0.1.0: a `TableData` over a DuckDB query, through laravel-duckdb.
+  `navis_duckdb::rows(&ask, "SELECT * FROM traces")` and `navis_duckdb::count(..)` answer the
+  search, every built-in filter, the sort, the footers, the groups and the pages with one query each,
+  and a tab keeps an `Sql` condition. Every value is a bound parameter.
+- Four page blocks. `Waterfall::new(total).bar(Bar::new(label, start, took))` draws bars on a line of
+  time, nested with `.depth(..)`, each with its times in words (it reads without JavaScript and to
+  screen readers); `Bar` takes `.color`, `.link`, `.badge`, `.note` and `.selected()`, which marks
+  the bar picked. `Code::new(code).language(CodeLanguage::Sql).copyable()` shows code coloured on the
+  server for SQL, JSON, PHP, Rust, Go and Shell. `JsonView::new(&value).folded_from(2)` shows any
+  serde value as a tree that folds without JavaScript. `HtmlPreview::new(html)` shows untrusted HTML,
+  such as an email, in a sandboxed frame with a policy of its own; pictures from other sites only with
+  `.load_images()`. See "Time, code and data" in `docs/pages.md`.
+- Pages with a key: a page that takes the framework's `Params<T>` is at `/{page}/{key}`, for one row
+  that isn't a record, such as a trace or a mail. It isn't in the menu;
+  `navis::url::page_for::<trace>(id)` links to it, and its forms and its table of rows work at its
+  address. See "Pages with a key" in `docs/pages.md`.
 - `Panel::login_note("This is a test server")` puts a note above the sign-in form. Its words are
   translated as the panel's own are. See "A note on the sign-in page" in `docs/account.md`.
+- The demo has a "Recent activity" page over orders and notes put together, and a "Shipping rates"
+  page over a rate card held in code.
 
 ### Changed
 
+- A validation message the application wrote is shown as written; see Breaking above.
 - A tab whose condition asks for the time or the user in `.tab(..)` still stops the start, and the
   message now names the resource and points to `.tab_using(..)`, which runs on each visit. Before, only
   the framework's message showed, with no word of the table.
+
+### Fixed
+
+- A panel at the root (`.path("/")`) took the addresses of its own script, of every file of `public/`
+  and of every package's asset; those files are served now.
+- A field shown with `.kind(PasswordKind)` and left empty on a record's form no longer writes `None`
+  over the secret (a `Sometimes` keeps it); a draft never keeps it; `navis::testing` types the value
+  given for it.
 
 ## [0.10.1] - 2026-12-17
 
