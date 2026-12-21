@@ -4276,6 +4276,8 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 /* Blocks of a page written in Rust (navis::block). */
 .nv-grid { display: grid; grid-template-columns: repeat(var(--nv-grid-columns, 2), minmax(0, 1fr)); gap: var(--nv-space-6); }
 .nv-grid > [data-span] { grid-column: span var(--nv-span, 1); }
+/* Cards side by side end on one line, however much each holds. */
+.nv-grid > .nv-block > .nv-section { height: 100%; }
 .nv-grid > [data-span="2"] { --nv-span: 2; }
 .nv-grid > [data-span="3"] { --nv-span: 3; }
 .nv-grid > [data-span="4"] { --nv-span: 4; }
