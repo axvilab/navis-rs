@@ -76,12 +76,12 @@ version = \"0.1.0\"
 edition = \"2024\"
 
 [dependencies]
-laravel-rust = {{ version = \"0.4\", default-features = false, features = [\"database\"] }}
+laravel-rust = {{ version = \"0.5\", default-features = false, features = [\"database\"] }}
 navis = \"{navis}\"
 
 # The application chooses its database; the plugin's own tests need one.
 [dev-dependencies]
-laravel-rust = {{ version = \"0.4\", default-features = false, features = [\"database-sqlite\"] }}
+laravel-rust = {{ version = \"0.5\", default-features = false, features = [\"database-sqlite\"] }}
 "
     )
 }

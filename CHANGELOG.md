@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
 ### Added
 
 - `.split_keys([SplitKey::Text(";;")])` says what adds a word to a list as it is typed: `Enter` alone, `Comma`,
@@ -18,6 +20,7 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
+- Laravel Rust 0.5 is required.
 - The panel sets the framework's locale to its language for each of its requests.
 
 ### Fixed

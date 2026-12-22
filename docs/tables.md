@@ -828,8 +828,8 @@ through [laravel-duckdb](https://crates.io/crates/laravel-duckdb), with one quer
 
 ```toml
 [dependencies]
-navis-duckdb = "0.1"
-laravel-duckdb = "0.4"
+navis-duckdb = "0.2"
+laravel-duckdb = "0.5"
 ```
 
 The row derives `FromRow` too, to be read from DuckDB. `rows` and `count` take the query the rows

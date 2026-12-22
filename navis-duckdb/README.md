@@ -9,9 +9,9 @@ its records.
 
 ```toml
 [dependencies]
-navis = "0.11"
-navis-duckdb = "0.1"
-laravel-duckdb = "0.4"
+navis = "0.12"
+navis-duckdb = "0.2"
+laravel-duckdb = "0.5"
 ```
 
 ## A table of traces

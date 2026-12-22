@@ -6,7 +6,7 @@ use laravel::db::Json;
 use laravel::http::UploadedFile;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
-use navis::{FileKind, Form, Icon, Resource, Table};
+use navis::{FileKind, Form, Icon, Resource, SplitKey, Table};
 use serde::Serialize;
 
 use crate::start::Supplier;
@@ -85,4 +85,9 @@ impl Resource for Kits {
             .field(Kit::contents)
             .field(Kit::specs)
     }
+}
+
+/// The tags as phrases, which may hold commas.
+pub fn phrases(form: Form<Kit>) -> impl Sized {
+    form.field(Kit::tags).split_keys([SplitKey::Text(";;")])
 }
