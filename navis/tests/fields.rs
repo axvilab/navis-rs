@@ -80,6 +80,7 @@ impl Resource for Kits {
                 }),
             )
             .field(Bundle::tags)
+            .split_keys([navis::SplitKey::Tab, navis::SplitKey::Text(";;")])
     }
 }
 
@@ -225,6 +226,7 @@ async fn lists_are_edited_and_kept_as_json(connection: ConnectionConfig) -> lara
         // Words: a box that adds chips.
         .assert_see("name=\"tags[]\" id=\"nv-field-tags\"")
         .assert_see("data-tags-input")
+        .assert_see(r#"data-tags='[","]'"#)
         // Finishes: a box to tick for each.
         .assert_see("name=\"finishes[]\" id=\"nv-field-finishes-brass\" value=\"brass\"")
         // Parts: rows from a template, with a field per field of `Part`.
@@ -511,6 +513,7 @@ async fn a_field_action_keeps_no_empty_word(connection: ConnectionConfig) -> lar
         .await;
     form.assert_ok()
         .assert_see("value=\"KIT\"")
+        .assert_see(r#"data-tags='["\t",";;"]'"#)
         .assert_see("name=\"tags[]\" value=\"rope\"")
         .assert_dont_see("name=\"tags[]\" value=\"\"")
         .assert_dont_see("Remove None");

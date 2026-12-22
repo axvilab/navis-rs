@@ -8,6 +8,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Added
 
+- `.split_keys([SplitKey::Text(";;")])` says what adds a word to a list as it is typed: `Enter` alone, `Comma`,
+  `Space`, `Tab`, `Char(..)` or `Text(..)`.
 - Every validation message of the framework reads in the panel's language, in all the built-in ones:
   also those about two fields ("is required when Paid is accepted"), which name both by their labels.
   The application's `lang` directory rewords them and translates its own rules' messages.

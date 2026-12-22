@@ -84,7 +84,7 @@ pub use crate::action::{Action, ActionName, Actions, Done, Filled, Notice, Permi
 pub use crate::any_record::{AnyRecord, RecordPage, Records};
 pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
-pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm};
+pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm, SplitKey};
 pub use crate::icon::Icon;
 pub use crate::kind::FilterValue;
 pub use crate::language::Language;

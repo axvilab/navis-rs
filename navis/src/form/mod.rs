@@ -67,9 +67,12 @@ mod precognition;
 mod rows;
 mod section;
 mod spec;
+mod split_key;
 mod typed;
 mod values;
 mod view;
+
+pub use split_key::SplitKey;
 
 use self::condition::empty_list;
 pub(crate) use self::condition::{Condition, From, WhenView, draws, hidden};
