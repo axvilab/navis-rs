@@ -20,11 +20,10 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use laravel::str::Str;
-use laravel::view::minijinja::Error;
-use laravel::view::minijinja::value::{Kwargs, Value};
+use laravel::view::minijinja::value::{Kwargs, Value, from_args};
+use laravel::view::minijinja::{Error, State};
 
 use crate::Language;
 use crate::form::Money;
@@ -351,28 +350,50 @@ fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(&str, String)>, 
     Ok(args)
 }
 
-/// `__("Saved")` in templates, with placeholder values as named arguments:
-/// `__("Delete “:title”?", title=record.title)`. `lang=` picks a language other than the request's.
-pub(crate) fn get_function(i18n: &Arc<I18n>, text: &str, kwargs: &Kwargs) -> Result<String, Error> {
-    let lang: Option<String> = kwargs.get("lang")?;
-    let args = placeholders(kwargs, false)?;
-    kwargs.assert_all_used()?;
-    Ok(i18n.get(&lang.unwrap_or_else(request_language), text, &args))
+/// Whether the panel answers this request, rather than the application's own pages.
+fn in_panel() -> bool {
+    laravel::context::get_hidden::<String>(REQUEST_LANGUAGE).is_some()
 }
 
-/// `trans_choice("1 record selected|:count records selected", count)` in templates.
+/// `__("Saved")` in templates, with placeholder values as named arguments:
+/// `__("Delete “:title”?", title=record.title)`. `lang=` picks a language other than the request's.
+/// Outside the panel, without a `lang=`, it is the `framework`'s own, which reads the application's `lang` directory.
+pub(crate) fn get_function(
+    i18n: &I18n,
+    framework: Option<&Value>,
+    state: &State<'_, '_>,
+    args: &[Value],
+) -> Result<Value, Error> {
+    let (text, kwargs): (&str, Kwargs) = from_args(args)?;
+    let lang: Option<String> = kwargs.get("lang")?;
+    if let Some(framework) = framework.filter(|_| lang.is_none() && !in_panel()) {
+        return framework.call(state, args);
+    }
+    let args = placeholders(&kwargs, false)?;
+    kwargs.assert_all_used()?;
+    Ok(i18n.get(&lang.unwrap_or_else(request_language), text, &args).into())
+}
+
+/// `trans_choice("1 record selected|:count records selected", count)` in templates. With the count
+/// first, `trans_choice(count, ":count comment", ":count comments")`, it is the `framework`'s own.
 pub(crate) fn choice_function(
-    i18n: &Arc<I18n>,
-    text: &str,
-    count: Option<i64>,
-    kwargs: &Kwargs,
-) -> Result<String, Error> {
+    i18n: &I18n,
+    framework: Option<&Value>,
+    state: &State<'_, '_>,
+    args: &[Value],
+) -> Result<Value, Error> {
+    if let Some(framework) = framework.filter(|_| args.first().is_some_and(Value::is_number)) {
+        return framework.call(state, args);
+    }
+    let (text, count, kwargs): (&str, Option<i64>, Kwargs) = from_args(args)?;
     let lang: Option<String> = kwargs.get("lang")?;
     let named: Option<i64> = kwargs.get("count")?;
-    let args = placeholders(kwargs, true)?;
+    let args = placeholders(&kwargs, true)?;
     kwargs.assert_all_used()?;
     let count = count.or(named).unwrap_or_default();
-    Ok(i18n.choice(&lang.unwrap_or_else(request_language), text, count, &args))
+    Ok(i18n
+        .choice(&lang.unwrap_or_else(request_language), text, count, &args)
+        .into())
 }
 
 /// Whether `lang` is written right to left: Arabic, Hebrew, Persian, Urdu and the
