@@ -1224,6 +1224,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         });
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
+        app.translations(crate::i18n::FRAMEWORK_TEXTS);
         app.routing().assets("navis", laravel::embed!("public"));
         // The script, joined from `resources/script` by the build script.
         app.routing()
@@ -1335,6 +1336,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             route
                 .prefix(&path)
                 .middleware(csp::content_security_policy(policy))
+                .middleware(crate::shell::speak_reader_s_language(settings.clone()))
                 .middleware(crate::title::learn_titles(settings.clone()))
                 .middleware(crate::answers::remember_answers)
                 .middleware(crate::page::remember_visit)

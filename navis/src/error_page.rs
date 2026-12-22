@@ -27,6 +27,10 @@ pub(crate) fn respond<U: PanelUser>(
     error: &Error,
     request: &Request,
 ) -> Response {
+    let in_panel = request.path() == settings.path || request.path().starts_with(&format!("{}/", settings.path));
+    if !in_panel {
+        return response;
+    }
     let lang = shell::language(settings, request);
     let text = |key: &str| settings.i18n.get(&lang, key, &[]);
     // Why the user may not, as the policy says: for the script, which shows it in a notice, and
@@ -48,7 +52,6 @@ pub(crate) fn respond<U: PanelUser>(
             .with_header("HX-Trigger", crate::routes::header_json(&shown));
     }
     let status = response.status();
-    let in_panel = request.path() == settings.path || request.path().starts_with(&format!("{}/", settings.path));
     let html = response
         .headers()
         .get("content-type")
@@ -56,7 +59,7 @@ pub(crate) fn respond<U: PanelUser>(
         .is_some_and(|value| value.starts_with("text/html"));
     let debug_failure = status.is_server_error() && laravel::config().app.debug;
     let invalid = status == StatusCode::UNPROCESSABLE_ENTITY && !wrong_list;
-    if !in_panel || !html || status.as_u16() < 400 || invalid || debug_failure {
+    if !html || status.as_u16() < 400 || invalid || debug_failure {
         return response;
     }
 

@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::i18n;
 use crate::menu::{Items, Link, arranged};
@@ -315,9 +316,21 @@ pub(crate) fn language(settings: &Settings, request: &Request) -> String {
     let lang = picked
         .and_then(|code| settings.i18n.enabled(&code))
         .unwrap_or_else(|| settings.i18n.pick(request.header("accept-language")));
-    // Templates translate into this language without being told each time.
-    laravel::context::add_hidden(crate::i18n::REQUEST_LANGUAGE, lang.clone());
+    // Templates and the framework's messages come in this language without being told each time.
+    crate::i18n::speak(&lang);
     lang
+}
+
+/// Answers the panel's requests in their reader's language from the start, so the framework words
+/// what is wrong with a form in it.
+#[laravel::http::middleware]
+pub(crate) async fn speak_reader_s_language(
+    request: Request,
+    next: laravel::http::Next,
+    settings: Arc<Settings>,
+) -> laravel::http::Response {
+    language(&settings, &request);
+    next.run(request).await
 }
 
 /// One page of the panel, as its handler describes it.

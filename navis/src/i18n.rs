@@ -1,4 +1,4 @@
-//! Translations of the panel's texts, the way Laravel Rust's coming `lang` module does them: the
+//! Translations of the panel's texts, the way Laravel Rust's `lang` module does them: the
 //! English text is the key, and each language is a JSON file that maps it to the translation.
 //!
 //! ```json
@@ -7,7 +7,7 @@
 //!
 //! Text without a translation reads as it is written, in English. Placeholders start with a colon
 //! (`:name`; `:Name` capitalizes the value, `:NAME` writes it in capitals), and a text that
-//! depends on a count lists its forms between bars, as Laravel's `trans_choice` does:
+//! depends on a count lists its forms between bars, as Laravel's `trans_choice` does in PHP:
 //! `"Вибрано :count запис|Вибрано :count записи|Вибрано :count записів"`. Templates call
 //! `__("Saved")` and `trans_choice("1 record selected|:count records selected", count)`.
 //!
@@ -15,11 +15,14 @@
 //! Polish, Brazilian Portuguese (`pt_BR`), Turkish, Ukrainian and Simplified Chinese (`zh_CN`),
 //! one file each in `navis/lang/`; [`Language`] names them. An application adds its texts, and
 //! words any of the panel's differently, with [`Panel::translations`](crate::Panel::translations).
-//! When the
-//! framework ships its own translations, this module gives way to them.
+//!
+//! The framework's own messages, such as those about a form's fields, are the framework's `lang`
+//! module's: the panel sets its language for the request and registers their translations, in
+//! `navis/lang/framework/`.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use laravel::str::Str;
 use laravel::view::minijinja::value::{Kwargs, Value, from_args};
@@ -327,12 +330,27 @@ impl Names<'_> {
     }
 }
 
-/// Where a request keeps its language for the templates it renders.
-pub(crate) const REQUEST_LANGUAGE: &str = "navis.language";
+/// What marks a request the panel answers, whose language is the framework's current one.
+const IN_PANEL: &str = "navis.panel";
+
+/// Has the panel answer this request in `lang`: its templates, and the framework's own messages.
+pub(crate) fn speak(lang: &str) {
+    laravel::context::add_hidden(IN_PANEL, true);
+    laravel::lang::set_locale(lang);
+}
+
+/// Whether the panel answers this request, rather than the application's own pages.
+fn in_panel() -> bool {
+    laravel::context::get_hidden(IN_PANEL).unwrap_or_default()
+}
 
 /// The language of the request being answered, which templates use when they name none.
 pub(crate) fn request_language() -> String {
-    laravel::context::get_hidden(REQUEST_LANGUAGE).unwrap_or_else(|| FALLBACK.to_owned())
+    if in_panel() {
+        laravel::lang::locale()
+    } else {
+        FALLBACK.to_owned()
+    }
 }
 
 /// A template's named arguments as placeholder values, leaving out `lang`, and `count` when it
@@ -350,14 +368,10 @@ fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(&str, String)>, 
     Ok(args)
 }
 
-/// Whether the panel answers this request, rather than the application's own pages.
-fn in_panel() -> bool {
-    laravel::context::get_hidden::<String>(REQUEST_LANGUAGE).is_some()
-}
-
 /// `__("Saved")` in templates, with placeholder values as named arguments:
 /// `__("Delete “:title”?", title=record.title)`. `lang=` picks a language other than the request's.
-/// Outside the panel, without a `lang=`, it is the `framework`'s own, which reads the application's `lang` directory.
+/// Outside the panel, without a `lang=`, it is the `framework`'s own, which reads the application's `lang` directory;
+/// so it is for what the panel has no words for, such as an email sent from it.
 pub(crate) fn get_function(
     i18n: &I18n,
     framework: Option<&Value>,
@@ -366,8 +380,11 @@ pub(crate) fn get_function(
 ) -> Result<Value, Error> {
     let (text, kwargs): (&str, Kwargs) = from_args(args)?;
     let lang: Option<String> = kwargs.get("lang")?;
-    if let Some(framework) = framework.filter(|_| lang.is_none() && !in_panel()) {
-        return framework.call(state, args);
+    if let (Some(framework), None) = (framework, &lang) {
+        let current = request_language();
+        if !in_panel() || (!is_english(&current) && i18n.own(&current, text).is_none()) {
+            return framework.call(state, args);
+        }
     }
     let args = placeholders(&kwargs, false)?;
     kwargs.assert_all_used()?;
@@ -406,74 +423,51 @@ pub fn is_rtl(lang: &str) -> bool {
     )
 }
 
-/// The framework's messages for a form's fields, in English, the way the translations key them.
-/// Its messages name a field by its name in words (`customer_id` reads "customer id"); the panel
-/// names it by its label instead, in the reader's language. Laravel Rust has no translations of
-/// its messages and no way to give them per language, so the panel knows its rules' English
-/// templates and finds which one a message is. Those naming another field (`:other`) are left
-/// out: they would still name it in English words.
-const MESSAGES: [&str; 59] = [
-    "The :attribute field is required.",
-    "The :attribute field must be at least :min.",
-    "The :attribute field must not be greater than :max.",
-    "The :attribute field must be at least :min characters.",
-    "The :attribute field must not be greater than :max characters.",
-    "The :attribute field must be between :min and :max.",
-    "The :attribute field must be a valid email address.",
-    "The :attribute field must be a valid URL.",
-    "The :attribute field must be an integer.",
-    "The :attribute field must be a number.",
-    "The :attribute field must be a valid date.",
-    "The :attribute field must be a date after :date.",
-    "The :attribute field must be a date before :date.",
-    "The :attribute field must be a date after or equal to :date.",
-    "The :attribute field must be a date before or equal to :date.",
-    "The selected :attribute is invalid.",
-    "The :attribute has already been taken.",
-    "The :attribute field format is invalid.",
-    "The :attribute field confirmation does not match.",
-    "The :attribute field must be true or false.",
-    "The :attribute field must have at least :min items.",
-    "The :attribute field must not have more than :max items.",
-    "The :attribute field must be an image.",
-    "The :attribute field must be a file of type: :values.",
-    "The :attribute field must not be greater than :max kilobytes.",
-    "The :attribute field is invalid.",
-    "The :attribute field must have :decimal decimal places.",
-    "The :attribute field must have a value.",
-    "The :attribute field must be a string.",
-    "The :attribute field must be accepted.",
-    "The :attribute field must be declined.",
-    "The :attribute field must be :digits digits.",
-    "The :attribute field must be between :min and :max digits.",
-    "The :attribute field must only contain letters.",
-    "The :attribute field must only contain letters and numbers.",
-    "The :attribute field must only contain letters, numbers, dashes, and underscores.",
-    "The :attribute field must be lowercase.",
-    "The :attribute field must be uppercase.",
-    "The :attribute field must be a valid UUID.",
-    "The :attribute field must be a date after today.",
-    "The :attribute field must be a date before today.",
-    "The :attribute field must be a date after or equal to today.",
-    "The :attribute field must be a date before or equal to today.",
-    "The :attribute field must match the format :format.",
-    "The :attribute field must be greater than :value.",
-    "The :attribute field must be greater than or equal to :value.",
-    "The :attribute field must be less than :value.",
-    "The :attribute field must be less than or equal to :value.",
-    "The :attribute field must be a multiple of :value.",
-    "The :attribute field has a duplicate value.",
-    "The :attribute field must be a file.",
-    "The :attribute field must be at least :min kilobytes.",
-    "The :attribute field must have one of the following extensions: :values.",
-    "The :attribute field must start with one of the following: :values.",
-    "The :attribute field must end with one of the following: :values.",
-    "The :attribute field is prohibited.",
-    "The :attribute field must be a valid timezone.",
-    // The `current_password` rule's, and a reset token's that another request used first.
-    "The password is incorrect.",
-    "This password reset token is invalid.",
-];
+/// The framework's own messages, as its `lang:publish` lists them, in each built-in language. The
+/// panel registers them with the framework; the application's `lang` directory wins over them.
+pub(crate) const FRAMEWORK_TEXTS: laravel::embed::Embedded = laravel::embed!("lang/framework");
+
+/// The English of the framework's messages, which key their translations.
+static MESSAGES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    let texts: HashMap<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../lang/framework/uk.json")).unwrap_or_default();
+    // Those that count have an object of forms, and none of them is about a field.
+    let said = texts.into_iter().filter(|(_, translated)| translated.is_string());
+    said.map(|(english, _)| english).collect()
+});
+
+/// One way the framework words a message, and what the panel says for it.
+struct Wording {
+    /// The template the message was made from.
+    said: String,
+    english: &'static str,
+    /// The template in the reader's language.
+    shown: String,
+}
+
+/// Every way the framework words its messages in the request's language, `lang`: translated, and
+/// in English for a message written by hand. The framework names a field by its name in words
+/// (`customer_id` reads "customer id") and keeps only the finished text, so the panel, which names
+/// it by its label, finds which template a message was made from.
+fn wordings(i18n: &I18n, lang: &str) -> Vec<Wording> {
+    let mut all = Vec::new();
+    for english in MESSAGES.iter() {
+        let translated = laravel::lang::get!(english);
+        // The panel's own wording of it, given with `Panel::translations`, comes first.
+        let shown = i18n.own(lang, english).unwrap_or_else(|| translated.clone());
+        for said in [translated, english.clone()] {
+            all.push(Wording {
+                said,
+                english,
+                shown: shown.clone(),
+            });
+        }
+    }
+    // The longest first: "at least :min characters" before "at least :min"; of two as long,
+    // the one with fewer placeholders: "after today" before "after :date".
+    all.sort_by_key(|wording| (std::cmp::Reverse(wording.said.len()), wording.said.matches(':').count()));
+    all
+}
 
 /// What the framework says of a value that is no number, and what a money field says instead: its
 /// amount is typed with a fraction even where the input struct keeps whole cents.
@@ -515,11 +509,12 @@ pub(crate) fn relabel<F: AsRef<str>>(
     lang: &str,
 ) -> laravel::validation::InvalidInput {
     let mut out = laravel::validation::InvalidInput::new();
+    let wordings = wordings(i18n, lang);
     for (field, messages) in errors.errors() {
         let label = label_of(field, labels);
         for message in messages {
             let message = match label {
-                Some(label) => relabelled(message, &in_words(field, message), label, i18n, lang),
+                Some(label) => relabelled(message, (field, label), labels, &wordings, (i18n, lang)),
                 None => message.clone(),
             };
             out.add(field.clone(), message);
@@ -545,6 +540,7 @@ pub(crate) fn relabel_flashed<F: AsRef<str>>(
     let serde_json::Value::Object(mut forms) = forms else {
         return forms;
     };
+    let wordings = wordings(i18n, lang);
     for fields in forms.values_mut() {
         let serde_json::Value::Object(fields) = fields else {
             continue;
@@ -558,7 +554,7 @@ pub(crate) fn relabel_flashed<F: AsRef<str>>(
             };
             for message in messages {
                 if let Some(text) = message.as_str() {
-                    *message = relabelled(text, &in_words(field, text), label, i18n, lang).into();
+                    *message = relabelled(text, (field, label), labels, &wordings, (i18n, lang)).into();
                 }
             }
         }
@@ -586,38 +582,55 @@ fn in_words<'a>(field: &'a str, message: &str) -> Cow<'a, str> {
     if message.contains(field) {
         field.into()
     } else {
-        field.replace('_', " ").into()
+        laravel::lang::get!(&field.replace('_', " ")).into()
     }
 }
 
-/// One message about the field named `words` in a message, as `label` in `lang`.
-fn relabelled(message: &str, words: &str, label: &Label, i18n: &I18n, lang: &str) -> String {
-    let mut known: Vec<&str> = MESSAGES.to_vec();
-    // The longest first: "at least :min characters" before "at least :min"; of two as long,
-    // the one with fewer placeholders: "after today" before "after :date".
-    known.sort_by_key(|template| (std::cmp::Reverse(template.len()), template.matches(':').count()));
-    for template in known {
-        if let Some(mut values) = values_in(template, message, words) {
-            let mut template = template;
-            if let Some(money) = &label.money {
-                if NOT_A_NUMBER.contains(&template) {
-                    template = NOT_AN_AMOUNT;
-                }
-                if BOUNDS.contains(&template) {
-                    let formats = Formats::new(lang);
-                    for (_, bound) in &mut values {
-                        *bound = money.as_shown(bound, &formats);
-                    }
-                }
-            }
-            values.push(("attribute", label.text.clone()));
-            return i18n.get(lang, template, &values);
+/// One message about `field`, naming it by its label, and any other field in it by its own.
+fn relabelled<F: AsRef<str>>(
+    message: &str,
+    (field, label): (&str, &Label),
+    labels: &[(F, Label)],
+    wordings: &[Wording],
+    (i18n, lang): (&I18n, &str),
+) -> String {
+    let words = in_words(field, message);
+    let matched = wordings
+        .iter()
+        .find_map(|wording| Some((wording, values_in(&wording.said, message, &words)?)));
+    let Some((wording, mut values)) = matched else {
+        if said_by_the_framework(message, &words) {
+            return replace_word(message, &words, &label.text);
+        }
+        return message.to_owned();
+    };
+    let named = |words: &str| {
+        let found = labels.iter().find(|(name, _)| in_words(name.as_ref(), words) == words);
+        found.map_or_else(|| words.to_owned(), |(_, label)| label.text.clone())
+    };
+    // `:values` are fields in "is required when :values is present", and values elsewhere.
+    let names_fields = [":values is ", ":values are "]
+        .iter()
+        .any(|part| wording.english.contains(part));
+    for (name, value) in &mut values {
+        if *name == "other" || (*name == "values" && names_fields) {
+            *value = value.split(" / ").map(named).collect::<Vec<_>>().join(" / ");
         }
     }
-    if said_by_the_framework(message, words) {
-        return replace_word(message, words, &label.text);
+    let mut shown = wording.shown.clone();
+    if let Some(money) = &label.money {
+        if NOT_A_NUMBER.contains(&wording.english) {
+            shown = i18n.get(lang, NOT_AN_AMOUNT, &[]);
+        }
+        if BOUNDS.contains(&wording.english) {
+            let formats = Formats::new(lang);
+            for (_, bound) in &mut values {
+                *bound = money.as_shown(bound, &formats);
+            }
+        }
     }
-    message.to_owned()
+    values.push(("attribute", label.text.clone()));
+    fill(&shown, &values)
 }
 
 /// Whether `message` is said the way the framework's own messages about the field named `words`
@@ -667,8 +680,9 @@ enum Piece<'a> {
 /// A template in its parts.
 fn pieces(template: &str) -> Vec<Piece<'_>> {
     // `values` before `value`, which it starts with.
-    const NAMES: [&str; 9] = [
+    const NAMES: [&str; 10] = [
         "attribute",
+        "other",
         "decimal",
         "values",
         "value",
@@ -713,7 +727,9 @@ fn replace_word(message: &str, words: &str, label: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, I18n, Label, fill, plural_index, relabel, unfilled, values_in};
+    use super::{BUILT_IN, FRAMEWORK_TEXTS, I18n, Label, fill, plural_index, unfilled, values_in};
+    use laravel::validation::InvalidInput;
+
     use crate::form::Money;
     use crate::{Currency, Language};
 
@@ -726,6 +742,21 @@ mod tests {
         assert_eq!(unfilled("Archive :count :plural?", &fills), Some("plural"));
     }
 
+    /// [`super::relabel`], in an application with the panel's translations and `lang` its language.
+    async fn relabel(errors: InvalidInput, labels: &[(&'static str, Label)], i18n: &I18n, lang: &str) -> InvalidInput {
+        laravel::Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_services(|app| {
+                app.translations(FRAMEWORK_TEXTS);
+            })
+            .create()
+            .scope(async || {
+                laravel::lang::set_locale(lang);
+                super::relabel(errors, labels, i18n, lang)
+            })
+            .await
+    }
+
     fn label(text: &str) -> Label {
         Label {
             text: text.to_owned(),
@@ -736,15 +767,15 @@ mod tests {
     /// A framework message is found by its template and said again with the field's label, in
     /// the language asked; one the panel has no template of only gets the label; a message the
     /// application wrote is shown as written, also where it names the field.
-    #[test]
-    fn messages_name_a_field_by_its_label() {
+    #[tokio::test]
+    async fn messages_name_a_field_by_its_label() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
         let labels = [
             ("customer_id", label("Customer")),
             ("name", label("Name")),
             ("bot_token", label("Bot token")),
         ];
-        let errors = laravel::validation::InvalidInput::new()
+        let errors = InvalidInput::new()
             .with("customer_id", "The customer id field is required.")
             .with("name", "The name field must be at least 3 characters.")
             .with("name", "The name field must be at least 3.")
@@ -752,7 +783,7 @@ mod tests {
             .with("name", "The name has a word the shop doesn't sell.")
             .with("bot_token", "Telegram needs a bot token.")
             .with("other", "The other field is required.");
-        let en = relabel(errors.clone(), &labels, &i18n, "en");
+        let en = relabel(errors.clone(), &labels, &i18n, "en").await;
         assert_eq!(en.errors()["customer_id"], ["The Customer field is required."]);
         assert_eq!(
             en.errors()["name"],
@@ -765,14 +796,14 @@ mod tests {
         );
         assert_eq!(en.errors()["bot_token"], ["Telegram needs a bot token."]);
         assert_eq!(en.errors()["other"], ["The other field is required."]);
-        let uk = relabel(errors, &labels, &i18n, "uk");
+        let uk = relabel(errors, &labels, &i18n, "uk").await;
         assert_eq!(uk.errors()["customer_id"], ["Поле «Customer» обов’язкове."]);
         assert_eq!(uk.errors()["name"][0], "Поле «Name» має містити щонайменше 3 символів.");
     }
 
     /// A money field speaks of amounts as its box shows them, not of the cents it keeps.
-    #[test]
-    fn messages_about_money_speak_of_amounts() {
+    #[tokio::test]
+    async fn messages_about_money_speak_of_amounts() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
         let money = |minor| Label {
             text: "Price".to_owned(),
@@ -782,38 +813,44 @@ mod tests {
                 minor,
             }),
         };
-        let errors = laravel::validation::InvalidInput::new()
+        let errors = InvalidInput::new()
             .with("price", "The price field must be an integer.")
             .with("price", "The price field must be at least 150.")
             .with("price", "The price field must be between 5 and 10000.");
-        let said =
-            |minor, lang| relabel(errors.clone(), &[("price", money(minor))], &i18n, lang).errors()["price"].clone();
+        let said = async |minor, lang| {
+            let labels = [("price", money(minor))];
+            relabel(errors.clone(), &labels, &i18n, lang).await.errors()["price"].clone()
+        };
         assert_eq!(
-            said(true, "en"),
+            said(true, "en").await,
             [
                 "The Price field must be a valid amount.",
                 "The Price field must be at least 1.50.",
                 "The Price field must be between 0.05 and 100.00.",
             ]
         );
-        assert_eq!(said(false, "en")[1], "The Price field must be at least 150.00.");
-        assert_eq!(said(true, "uk")[0], "Поле «Price» має бути правильною сумою.");
-        assert!(said(true, "uk")[1].contains("1,50"), "{:?}", said(true, "uk"));
+        assert_eq!(said(false, "en").await[1], "The Price field must be at least 150.00.");
+        assert_eq!(said(true, "uk").await[0], "Поле «Price» має бути правильною сумою.");
+        assert!(
+            said(true, "uk").await[1].contains("1,50"),
+            "{:?}",
+            said(true, "uk").await
+        );
     }
 
     /// Of two templates as long, the one without a placeholder where the message has a word:
     /// "after today" is not "after :date" with `today` as the date.
-    #[test]
-    fn a_message_is_read_by_the_closest_template() {
+    #[tokio::test]
+    async fn a_message_is_read_by_the_closest_template() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
         let labels = [("ships_on", label("Ships on")), ("code", label("Code"))];
-        let errors = laravel::validation::InvalidInput::new()
+        let errors = InvalidInput::new()
             .with("ships_on", "The ships on field must be a date after today.")
             .with("ships_on", "The ships on field must be a date after 2026-12-01.")
             .with("code", "The code field must be greater than or equal to 5.")
             .with("code", "The code field must be 4 digits.")
             .with("code", "The code field must start with one of the following: A, B.");
-        let uk = relabel(errors, &labels, &i18n, "uk");
+        let uk = relabel(errors, &labels, &i18n, "uk").await;
         assert_eq!(
             uk.errors()["ships_on"],
             [
