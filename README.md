@@ -44,7 +44,7 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
 
 ```toml
 [dependencies]
-navis = { version = "0.11", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.12", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:
@@ -103,7 +103,7 @@ impl Resource for Posts {
 }
 ```
 
-The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.4.
+The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.5.
 
 ## What it does
 

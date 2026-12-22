@@ -9,7 +9,7 @@ order: 1
 Navis is an admin panel for Laravel Rust: you describe your models, and it serves their lists, forms
 and actions. This page adds it to an application and ends with you signed in.
 
-You need an application on Laravel Rust 0.4 with a `users` table, such as the one `laravel new` makes.
+You need an application on Laravel Rust 0.5 with a `users` table, such as the one `laravel new` makes.
 There is nothing to build on the front end: Navis brings its own pages, styles and script.
 
 ## Add the crate
@@ -17,7 +17,7 @@ There is nothing to build on the front end: Navis brings its own pages, styles a
 In `Cargo.toml`, with the database your application uses: `sqlite`, `postgres` or `mysql`.
 
 ```toml
-navis = { version = "0.11", features = ["postgres"] }
+navis = { version = "0.12", features = ["postgres"] }
 ```
 
 ## Say who may enter

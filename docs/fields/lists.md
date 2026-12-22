@@ -37,7 +37,7 @@ stays whole.
 Words that may hold commas are split at something else:
 
 ```rust
-.field(Recipe::terms)
+.field(Kit::tags)
 .split_keys([SplitKey::Text(";;")])
 ```
 
