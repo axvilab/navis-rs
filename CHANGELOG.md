@@ -6,6 +6,18 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Every validation message of the framework reads in the panel's language, in all the built-in ones:
+  also those about two fields ("is required when Paid is accepted"), which name both by their labels.
+  The application's `lang` directory rewords them and translates its own rules' messages.
+- The framework's emails and other messages come translated into the built-in languages, in the
+  panel and in the application's own pages.
+
+### Changed
+
+- The panel sets the framework's locale to its language for each of its requests.
+
 ## [0.11.3] - 2026-12-22
 
 ### Fixed
