@@ -31,7 +31,8 @@ pub tags: Vec<String>,
 ![Three words as chips and a box that says Type and press Enter](images/words-light.png)
 
 Enter or a comma adds the word, and Backspace in the empty box takes the last one back. Words pasted with
-commas between them are added one by one.
+commas between them are added one by one. A comma inside brackets belongs to the word: `lock("report", 120)`
+stays whole.
 
 Rules inside `each(..)` are about one word, and the others about the whole list.
 

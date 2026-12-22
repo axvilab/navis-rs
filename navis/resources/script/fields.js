@@ -9,7 +9,7 @@ NavisParts.push(function fields(nv) {
   nv.dropBlankRows = dropBlankRows;
   nv.isBlankRow = isBlankRow;
 
-  // Words added one by one: Enter or a comma turns what was typed into a chip, Backspace in the
+  // Words added one by one: Enter or a comma outside brackets turns what was typed into a chip, Backspace in the
   // empty box takes the last one back, and pasted words separated by commas or lines each become
   // one. A word already there blinks instead of coming twice.
   function addTag(box, text) {
@@ -32,11 +32,30 @@ NavisParts.push(function fields(nv) {
     chip.querySelector("[data-tags-remove]").setAttribute("aria-label", label.replace("{name}", value));
     box.querySelector("[data-tags-list]").appendChild(chip);
   }
+  // Splits at commas and lines, but not at a comma inside brackets: `lock("report", 120)` is one
+  // word. The last item is what is still being typed.
+  function wordsIn(text) {
+    var words = [""];
+    var depth = 0;
+    for (var at = 0; at < text.length; at++) {
+      var letter = text[at];
+      if ("([{".indexOf(letter) !== -1) depth++;
+      if (")]}".indexOf(letter) !== -1 && depth) depth--;
+      if (letter === "\n" || (letter === "," && !depth)) {
+        words.push("");
+        depth = 0;
+      } else {
+        words[words.length - 1] += letter;
+      }
+    }
+    return words;
+  }
   document.addEventListener("keydown", function (event) {
     var input = event.target;
     if (!input.matches || !input.matches("[data-tags-input]")) return;
     var box = input.closest("[data-tags]");
-    if (event.key === "Enter" || event.key === ",") {
+    var typed = input.value.slice(0, input.selectionStart);
+    if (event.key === "Enter" || (event.key === "," && wordsIn(typed + ",").length > 1)) {
       event.preventDefault();
       addTag(box, input.value);
       input.value = "";
@@ -65,10 +84,10 @@ NavisParts.push(function fields(nv) {
     var input = event.target;
     if (!input.matches || !input.matches("[data-tags-input]")) return;
     var text = (event.clipboardData || window.clipboardData).getData("text");
-    if (!/[,\n]/.test(text)) return;
+    if (wordsIn(text).length < 2) return;
     event.preventDefault();
     var box = input.closest("[data-tags]");
-    text.split(/[,\n]/).forEach(function (word) { addTag(box, word); });
+    wordsIn(text).forEach(function (word) { addTag(box, word); });
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   document.addEventListener("click", function (event) {

@@ -18,6 +18,10 @@ All notable changes to Navis are written down here. The format follows
 
 - The panel sets the framework's locale to its language for each of its requests.
 
+### Fixed
+
+- A comma inside brackets no longer splits a word of a list: `lock("report", 120)` is one chip.
+
 ## [0.11.3] - 2026-12-22
 
 ### Fixed
