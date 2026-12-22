@@ -6,6 +6,13 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-22
+
+### Fixed
+
+- The application's own templates keep the framework's `__` and `trans_choice`, which the panel's
+  took the place of.
+
 ## [0.11.2] - 2026-12-22
 
 ### Added

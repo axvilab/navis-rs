@@ -12,7 +12,7 @@ use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
 use laravel::time::Weekday;
 use laravel::time::tz::TimeZone;
-use laravel::view::minijinja::value::{Kwargs, Value};
+use laravel::view::minijinja::value::{Kwargs, Rest, Value};
 use laravel::view::minijinja::{Error, ErrorKind, State as JinjaState};
 
 use crate::Language;
@@ -1280,14 +1280,20 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 crate::block::chart::chart_function(state, &props)
             });
             environment.add_function("svg_icon", |kwargs: Kwargs| icon::icon_function(&kwargs));
-            // `__` and `trans_choice`, as the framework's coming translations name them.
+            // The panel's `__` and `trans_choice`; the application's own templates keep the
+            // framework's, which are there from the version that has translations.
+            let framework_s = |name: &str| {
+                let mut globals = environment.globals();
+                globals.find(|(own, _)| *own == name).map(|(_, function)| function)
+            };
+            let (get, choice) = (framework_s("__"), framework_s("trans_choice"));
             let texts = texts.clone();
-            environment.add_function("__", move |text: &str, kwargs: Kwargs| {
-                crate::i18n::get_function(&texts, text, &kwargs)
+            environment.add_function("__", move |state: &JinjaState<'_, '_>, args: Rest<Value>| {
+                crate::i18n::get_function(&texts, get.as_ref(), state, &args)
             });
             let choices = choices.clone();
-            environment.add_function("trans_choice", move |text: &str, count: Option<i64>, kwargs: Kwargs| {
-                crate::i18n::choice_function(&choices, text, count, &kwargs)
+            environment.add_function("trans_choice", move |state: &JinjaState<'_, '_>, args: Rest<Value>| {
+                crate::i18n::choice_function(&choices, choice.as_ref(), state, &args)
             });
             // An avatar without a picture: up to two initials on a colour picked by the name.
             environment.add_function("initials", |kwargs: Kwargs| -> Result<String, Error> {
