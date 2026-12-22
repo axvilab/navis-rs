@@ -41,6 +41,8 @@ pub(crate) struct FieldSpec {
     pub(super) layout: Option<ChoiceLayout>,
     /// What its box of text offers as the user types.
     pub(crate) suggestions: Vec<String>,
+    /// What adds a word to its list, when the form says; a comma otherwise.
+    pub(super) split_keys: Option<Vec<super::SplitKey>>,
     /// The cursor starts in it when the form opens.
     pub(super) autofocus: bool,
     /// The icons and colours of its values, borrowed from the table's column of the same name.
@@ -449,6 +451,7 @@ impl FieldSpec {
             searchable: false,
             layout: None,
             suggestions: Vec::new(),
+            split_keys: None,
             autofocus: false,
             marks: Marks::default(),
             options: None,

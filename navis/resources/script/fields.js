@@ -9,8 +9,8 @@ NavisParts.push(function fields(nv) {
   nv.dropBlankRows = dropBlankRows;
   nv.isBlankRow = isBlankRow;
 
-  // Words added one by one: Enter or a comma outside brackets turns what was typed into a chip, Backspace in the
-  // empty box takes the last one back, and pasted words separated by commas or lines each become
+  // Words added one by one: Enter or a separator of the field turns what was typed into a chip, Backspace in the
+  // empty box takes the last one back, and pasted words between separators or lines each become
   // one. A word already there blinks instead of coming twice.
   function addTag(box, text) {
     var value = text.trim();
@@ -32,30 +32,45 @@ NavisParts.push(function fields(nv) {
     chip.querySelector("[data-tags-remove]").setAttribute("aria-label", label.replace("{name}", value));
     box.querySelector("[data-tags-list]").appendChild(chip);
   }
-  // Splits at commas and lines, but not at a comma inside brackets: `lock("report", 120)` is one
-  // word. The last item is what is still being typed.
-  function wordsIn(text) {
+  // Splits at the field's separators and at lines, but not inside brackets: with a comma,
+  // `lock("report", 120)` is one word. The last item is what is still being typed.
+  function wordsIn(box, text) {
+    var separators = JSON.parse(box.dataset.tags);
     var words = [""];
     var depth = 0;
     for (var at = 0; at < text.length; at++) {
       var letter = text[at];
-      if ("([{".indexOf(letter) !== -1) depth++;
-      if (")]}".indexOf(letter) !== -1 && depth) depth--;
-      if (letter === "\n" || (letter === "," && !depth)) {
+      var separator = letter === "\n" ? letter : !depth && separators.find(function (separator) {
+        return text.startsWith(separator, at);
+      });
+      if (separator) {
         words.push("");
         depth = 0;
-      } else {
-        words[words.length - 1] += letter;
+        at += separator.length - 1;
+        continue;
       }
+      if ("([{".indexOf(letter) !== -1) depth++;
+      if (")]}".indexOf(letter) !== -1 && depth) depth--;
+      words[words.length - 1] += letter;
     }
     return words;
   }
+  document.addEventListener("input", function (event) {
+    var input = event.target;
+    if (event.isComposing || !input.matches || !input.matches("[data-tags-input]")) return;
+    var box = input.closest("[data-tags]");
+    var words = wordsIn(box, input.value);
+    if (words.length < 2) return;
+    input.value = words.pop();
+    words.forEach(function (word) { addTag(box, word); });
+  });
   document.addEventListener("keydown", function (event) {
     var input = event.target;
-    if (!input.matches || !input.matches("[data-tags-input]")) return;
+    if (event.isComposing || !input.matches || !input.matches("[data-tags-input]")) return;
     var box = input.closest("[data-tags]");
-    var typed = input.value.slice(0, input.selectionStart);
-    if (event.key === "Enter" || (event.key === "," && wordsIn(typed + ",").length > 1)) {
+    var tab = event.key === "Tab" && !event.shiftKey && input.value.trim() !== ""
+      && JSON.parse(box.dataset.tags).indexOf("\t") !== -1;
+    if (event.key === "Enter" || tab) {
       event.preventDefault();
       addTag(box, input.value);
       input.value = "";
@@ -84,10 +99,10 @@ NavisParts.push(function fields(nv) {
     var input = event.target;
     if (!input.matches || !input.matches("[data-tags-input]")) return;
     var text = (event.clipboardData || window.clipboardData).getData("text");
-    if (wordsIn(text).length < 2) return;
+    if (wordsIn(input.closest("[data-tags]"), text).length < 2) return;
     event.preventDefault();
     var box = input.closest("[data-tags]");
-    wordsIn(text).forEach(function (word) { addTag(box, word); });
+    wordsIn(box, text).forEach(function (word) { addTag(box, word); });
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   document.addEventListener("click", function (event) {

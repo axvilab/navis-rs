@@ -207,6 +207,15 @@ pub trait Choosable {}
 )]
 pub trait Tickable {}
 
+/// A list of words, for `.split_keys(..)`: a `Vec` of text, the `Json` column that keeps one, a
+/// `Sometimes` or an `Option` of one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a list of words",
+    label = "needs a field that holds a list of text",
+    note = "`.split_keys(..)` says what adds a word to a `Vec<String>`, to the `Json` column that keeps one, or to an `Option` of either"
+)]
+pub trait Worded {}
+
 /// Implements a marker trait for each type, and for an `Option` of each type that has it.
 macro_rules! marks {
     ($trait:ident: $($type:ty),* $(,)?) => {
@@ -272,6 +281,15 @@ impl Holds<&str> for Option<String> {}
 
 #[diagnostic::do_not_recommend]
 impl<T: JsonElement + Decode> Choosable for T {}
+
+#[diagnostic::do_not_recommend]
+impl<T: Textual> Worded for Vec<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Worded> Worded for Json<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Worded> Worded for Sometimes<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Worded> Worded for Option<T> {}
 
 #[diagnostic::do_not_recommend]
 impl<T: Choosable> Tickable for Vec<T> {}

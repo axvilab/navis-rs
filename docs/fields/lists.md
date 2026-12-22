@@ -34,6 +34,16 @@ Enter or a comma adds the word, and Backspace in the empty box takes the last on
 commas between them are added one by one. A comma inside brackets belongs to the word: `lock("report", 120)`
 stays whole.
 
+Words that may hold commas are split at something else:
+
+```rust
+.field(Recipe::terms)
+.split_keys([SplitKey::Text(";;")])
+```
+
+There are `Comma`, `Space`, `Tab`, `Char(';')` and `Text(";;")`, and `[SplitKey::Enter]` leaves Enter alone.
+Enter adds a word with any of them, and pasted lines are words of their own.
+
 Rules inside `each(..)` are about one word, and the others about the whole list.
 
 ## Rows

@@ -4,8 +4,9 @@
 use std::borrow::Cow;
 
 use super::*;
+use crate::form::SplitKey;
 use crate::kind::{Fills, MarkdownKind, MinorMoneyKind, MoneyKind, TextareaKind};
-use crate::value::{Choosable, Monetary, Textual, Tickable, Uploaded, WholeNumber};
+use crate::value::{Choosable, Monetary, Textual, Tickable, Uploaded, WholeNumber, Worded};
 
 impl<M: Model> FormSpec<M> {
     /// Stops at start when the input struct's field isn't text: the model's column may be.
@@ -526,6 +527,22 @@ impl<M: Model, C, I> Form<M, C, I> {
         C::Value: Textual,
     {
         self.spec.last().suggestions = texts.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Says what adds a word to a list as it is typed, and where pasted text is split: a comma
+    /// unless the form says. Enter always adds, and pasted lines are always words of their own.
+    ///
+    /// ```ignore
+    /// form.field(Recipe::terms).split_keys([SplitKey::Text(";;")])
+    /// ```
+    #[must_use]
+    pub fn split_keys(mut self, keys: impl IntoIterator<Item = SplitKey>) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Worded,
+    {
+        self.spec.last().split_keys = Some(keys.into_iter().collect());
         self
     }
 

@@ -40,6 +40,8 @@ pub(crate) struct FieldView {
     pub searchable: bool,
     /// What a box of text offers as the user types; any other text may be typed.
     pub suggestions: Vec<String>,
+    /// What a list of words is split at as it is typed, besides Enter.
+    pub separators: Vec<String>,
     /// The cursor starts in it when the form opens.
     pub autofocus: bool,
     pub helper: Option<String>,
@@ -477,6 +479,7 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         when: None,
         waits: None,
         suggestions: spec.suggestions.clone(),
+        separators: super::SplitKey::separators(spec.split_keys.as_deref().unwrap_or(&[super::SplitKey::Comma])),
         autofocus: spec.autofocus,
         columns: match &spec.row {
             Some(row) => row.columns(names, zone),

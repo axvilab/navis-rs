@@ -356,6 +356,7 @@ fn not_in_a_row(spec: &FieldSpec) -> Option<&'static str> {
         (spec.editable.is_some(), "`.editable(..)`"),
         (spec.layout.is_some(), "its choices laid out"),
         (!spec.suggestions.is_empty(), "`.suggestions(..)`"),
+        (spec.split_keys.is_some(), "`.split_keys(..)`"),
         (spec.autofocus, "`.autofocus()`"),
         (spec.wide || spec.span.is_some(), "a width"),
         (spec.section.is_some() || spec.parts.any(), "a section"),
