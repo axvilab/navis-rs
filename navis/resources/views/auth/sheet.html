@@ -4,10 +4,10 @@
 {% extends "navis::layout" %}
 {% import "navis::components" as nv %}
 {% block body %}
-<main class="nv-entry" id="content">
+<main class="nv-sign-in" id="content">
   {%- set mark = brand.initials %}
-  <div class="nv-entry-mark" aria-hidden="true"><span data-mark="{{ mark }}"{% if mark | length > 1 %} data-two{% endif %}>{{ mark }}</span></div>
-  <div class="nv-entry-sheet">
+  <div class="nv-sign-in-mark" aria-hidden="true"><span data-mark="{{ mark }}"{% if mark | length > 1 %} data-two{% endif %}>{{ mark }}</span></div>
+  <div class="nv-sign-in-sheet">
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
     {% block sheet %}{% endblock sheet %}
   </div>
