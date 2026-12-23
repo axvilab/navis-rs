@@ -63,9 +63,9 @@ impl Window {
         self
     }
 
-    /// Keeps the form's buttons in view wherever it shows: a dialog's and a drawer's always stay
-    /// while the form scrolls; with this those of its page and a step's "Next" do too, and on a
-    /// phone they stand above the keyboard. A record's page has no buttons at its foot, so it
+    /// Keeps the form's buttons in view wherever it shows: a dialog's, a drawer's and those of a
+    /// record's form on its page always stay while the form scrolls; with this those of an action's
+    /// page and a step's "Next" in a dialog do too, and on a phone they stand above the keyboard. A record's page has no buttons at its foot, so it
     /// changes nothing there.
     pub const fn sticky_footer(mut self) -> Self {
         self.sticky_footer = true;

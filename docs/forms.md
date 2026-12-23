@@ -280,8 +280,9 @@ fn form(form: Form<Product>) -> Form<Product> {
   form keeps its own heading.
 - A form on a page of its own, as each is without the script, shows the heading, the description
   and the icon too, at the page's own width.
-- `.sticky_footer()` keeps "Save changes" in view on that page while a long form scrolls, as it
-  always is in a dialog, and on a phone above the keyboard.
+- "Save changes" stays in view while a long form scrolls, on that page as in a dialog.
+  `.sticky_footer()` keeps a step's "Next" in view in a dialog too, and on a phone the buttons above the
+  keyboard.
 - A form that opens over another one, to create a record for its picker, looks as its own
   resource says.
 - `RecordView::window(..)` does the same for a record opened in a dialog or a drawer
