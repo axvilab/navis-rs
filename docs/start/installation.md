@@ -26,6 +26,8 @@ Navis has no table of users of its own. It signs in your `User`, who must say th
 address and whether the panel is for them. In `src/models/user.rs`:
 
 ```rust
+use navis::PanelUser;
+
 impl PanelUser for User {
     fn name(&self) -> String {
         self.name.clone()
@@ -46,25 +48,29 @@ Nobody gets in by default, so write the rule you need: a domain, as here, or a c
 
 ## Add the panel
 
-The panel is a service provider. In `src/app.rs`, beside `.with_auth(..)`:
+The panel is a service provider. In `src/app.rs`, after `.with_auth(..)`:
+
+```rust
+use laravel::model::create;
+use navis::{NewUser, Panel};
+```
 
 ```rust
 .with_providers(|providers| {
     providers.add(
-        Panel::<User>::new()
-            .make_user(async |new: NewUser| {
-                create!(User {
-                    name: new.name,
-                    email: new.email,
-                    password: new.password,
-                })
-                .await
+        Panel::<User>::new().make_user(async |new: NewUser| {
+            create!(User {
+                name: new.name,
+                email: new.email,
+                password: new.password,
             })
-            // …
+            .await
+        }),
+    );
+})
 ```
 
-`make_user` says how a user is saved, and gives you the command below. The imports are
-`navis::{NewUser, Panel}` and `laravel::model::create`.
+`make_user` says how a user is saved, and gives you the command below.
 
 ## Make the first user
 
