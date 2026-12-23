@@ -6,6 +6,15 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A table's row shows its data and one "⋯": view and edit are the first items of the menu, before the
+  row's actions and delete, and a click on the row opens the record as before. Rows that offer one
+  thing only show it as a button. `.row_actions(RowActions::Inline)` on a table or the panel brings
+  the buttons back, and a table with `Inline` or `FirstInline(n)` looks as it did.
+- An application that keeps its own copy of `navis::resources._list` has the old row until it
+  copies the template again.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added

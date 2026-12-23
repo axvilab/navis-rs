@@ -921,9 +921,11 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
 
 /// Splits each row's actions of a table, as JSON, between buttons beside edit (`inline`) and
 /// the row's menu (`menu`), as the table and each action say; delete is always the last of
-/// either. Without a placement, a row shows a lone action with an icon as a button, unless a
-/// row of the table needs a menu: then every row puts them there. `row_menu` says whether any
-/// row has a menu, `row_edit` whether any row may be edited.
+/// either. `row_menu` says whether any row has a menu, `row_edit` whether any row may be edited.
+///
+/// Without a placement, or with `RowActions::Menu`, view and edit are the first items of the
+/// menu too (`opens_in_menu`), so a row is its data and one "⋯". A table whose rows offer one
+/// thing only shows it as a button: a menu of one item would only be in the way.
 ///
 /// An action keeps its place across the rows: `FirstInline(n)` counts the table's actions, not
 /// the row's, and each row's `slots` hold one entry per button any row shows beside edit, the
@@ -932,18 +934,12 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
 pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
     let mode = table["row_actions"].as_str().map(str::to_owned);
     let first = usize::try_from(table["first_inline"].as_u64().unwrap_or(0)).unwrap_or(0);
-    let free = |action: &serde_json::Value| action["shown"].is_null();
     let is_delete = |action: &serde_json::Value| action["delete"].as_bool().unwrap_or(false);
     let rows: Vec<serde_json::Value> = table["rows"].as_array().cloned().unwrap_or_default();
-    let crowded = rows.iter().any(|row| {
-        let free: Vec<&serde_json::Value> = row["actions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|action| free(action))
-            .collect();
-        free.len() > 1 || free.iter().any(|action| action["icon"].is_null())
-    });
+    let any_edit = rows
+        .iter()
+        .any(|row| row["editable"].as_bool().unwrap_or(false) || row["edit_refused"].is_string());
+    let any_view = rows.iter().any(|row| row["view_url"].is_string());
     // Every action of the page's rows once, in the order the rows have them, delete last.
     let mut order: Vec<serde_json::Value> = Vec::new();
     for row in &rows {
@@ -960,6 +956,8 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
         }
     }
     order.sort_by_key(|action| is_delete(action));
+    let alone = usize::from(any_view) + usize::from(any_edit) + order.len() == 1;
+    let opens_in_menu = matches!(mode.as_deref(), None | Some("menu")) && !alone;
     let mut free_seen = 0;
     let beside: Vec<bool> = order
         .iter()
@@ -972,14 +970,12 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
                     Some("inline") => true,
                     Some("menu") => false,
                     Some(_) => free_seen <= first,
-                    None => !crowded,
+                    None => alone && !action["icon"].is_null(),
                 }
             }
         })
         .collect();
     let mut any_menu = false;
-    let mut any_edit = false;
-    let mut any_view = false;
     for row in table["rows"].as_array_mut().into_iter().flatten() {
         let actions = row["actions"].as_array().cloned().unwrap_or_default();
         let (mut inline, mut menu, mut slots) = (Vec::new(), Vec::new(), Vec::new());
@@ -1001,9 +997,10 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
                 (None, false) => {}
             }
         }
-        any_menu |= !menu.is_empty();
-        any_edit |= row["editable"].as_bool().unwrap_or(false) || row["edit_refused"].is_string();
-        any_view |= row["view_url"].is_string();
+        let opens = row["editable"].as_bool().unwrap_or(false)
+            || row["edit_refused"].is_string()
+            || row["view_url"].is_string();
+        any_menu |= !menu.is_empty() || (opens_in_menu && opens);
         row["inline"] = serde_json::Value::Array(inline);
         row["menu"] = serde_json::Value::Array(menu);
         row["slots"] = serde_json::Value::Array(slots);
@@ -1011,6 +1008,7 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
     table["row_menu"] = serde_json::Value::Bool(any_menu);
     table["row_edit"] = serde_json::Value::Bool(any_edit);
     table["row_view"] = serde_json::Value::Bool(any_view);
+    table["opens_in_menu"] = serde_json::Value::Bool(opens_in_menu);
 }
 
 /// Whether a column's own width also caps it: a named width or a length in px or rem.
@@ -1021,7 +1019,52 @@ fn fixed_width(width: Width) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::page_window;
+    use serde_json::{Value, json};
+
+    use super::{page_window, place_row_actions};
+
+    fn placed(mode: Option<&str>, row: Value) -> Value {
+        let mut table = json!({ "row_actions": mode, "first_inline": 1, "rows": [row] });
+        place_row_actions(&mut table);
+        table
+    }
+
+    #[test]
+    fn a_row_keeps_what_it_offers_in_one_menu() {
+        let edit = || json!({ "editable": true, "actions": [] });
+        let mail = || json!({ "url": "/mail", "icon": "mail" });
+        let both = || json!({ "editable": true, "view_url": "/1", "actions": [mail()] });
+
+        let table = placed(None, both());
+        assert_eq!(table["opens_in_menu"], true);
+        assert_eq!(table["row_menu"], true);
+        assert_eq!(table["rows"][0]["menu"][0]["url"], "/mail");
+        assert_eq!(table["rows"][0]["inline"], json!([]));
+        assert_eq!(placed(Some("menu"), both())["opens_in_menu"], true);
+
+        // The only thing a row offers is a button, not a menu of one.
+        assert_eq!(placed(None, edit())["opens_in_menu"], false);
+        assert_eq!(placed(None, edit())["row_menu"], false);
+        let lone = placed(None, json!({ "actions": [mail()] }));
+        assert_eq!(lone["rows"][0]["inline"][0]["url"], "/mail");
+        // Without an icon it has nothing to show as one.
+        let words = placed(None, json!({ "actions": [{ "url": "/mail" }] }));
+        assert_eq!(words["rows"][0]["menu"][0]["url"], "/mail");
+
+        // A table that asks for buttons has them, view and edit among them.
+        for mode in ["inline", "first"] {
+            let table = placed(Some(mode), both());
+            assert_eq!(table["opens_in_menu"], false, "{mode}");
+            assert_eq!(table["rows"][0]["inline"][0]["url"], "/mail", "{mode}");
+        }
+        // An action that says where it goes is a button beside the menu.
+        let shown = placed(
+            None,
+            json!({ "editable": true, "actions": [{ "url": "/mail", "shown": "inline" }] }),
+        );
+        assert_eq!(shown["opens_in_menu"], true);
+        assert_eq!(shown["rows"][0]["inline"][0]["url"], "/mail");
+    }
 
     #[test]
     fn page_numbers_keep_the_ends_and_the_neighbours() {

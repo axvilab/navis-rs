@@ -651,7 +651,7 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// Where every table's row actions show besides edit, unless a table says:
+    /// Where every table's row actions show, unless a table says:
     /// [`Table::row_actions`](crate::Table::row_actions).
     ///
     /// ```ignore

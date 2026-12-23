@@ -206,19 +206,27 @@
             </td>
             {% endfor %}
             {% if table.has_actions %}
+            {#- How the record's own page and its form open: each once, as an item of the row's menu
+                or as a button. A click on the row follows the first of them. -#}
+            {%- set opens = table.opens_in_menu and (row.view_url or row.editable or row.edit_refused) %}
+            {%- set view_goes %}{% if not row.url %} data-row-link{% endif %} href="{{ row.view_url }}" {% if view_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.view_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %}{% endset %}
+            {%- set edit_goes %}{% if not row.url and not row.view_url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %}{% endset %}
+            {%- set has_menu = opens or row.menu %}
             <td class="nv-actions-cell" data-align="end" data-trailing>
-              <div class="nv-row-actions"{% if row.menu or row.inline | length > 1 %} data-fold{% endif %}>
+              <div class="nv-row-actions"{% if has_menu or row.inline | length > 1 %} data-fold{% endif %}>
+                {%- if not table.opens_in_menu %}
                 {#- A button a row doesn't offer keeps its place, invisible, so the buttons of every
                     row line up. -#}
                 {#- The record's own page first, which a click on the row opens too; then its form. -#}
                 {%- if not row.view_url and table.row_view %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="eye") }}</span>{% endif %}
                 {%- if row.view_url %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ row.view_url }}" {% if view_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.view_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("View") }}" data-tooltip="{{ __("View") }}">{{ svg_icon(name="eye") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray"{{ view_goes }} aria-label="{{ __("View") }}" data-tooltip="{{ __("View") }}">{{ svg_icon(name="eye") }}</a>
                 {%- endif %}
                 {%- if row.edit_refused %}{{ nv.refused_row_action(__("Edit"), row.edit_refused, icon="pencil", folds=false) }}
                 {%- elif not row.editable and table.row_edit %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="pencil") }}</span>{% endif %}
                 {%- if row.editable %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url and not row.view_url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray"{{ edit_goes }} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
+                {%- endif %}
                 {%- endif %}
                 {#- The row's own actions: those placed beside edit as buttons, the rest in its
                     menu. On a phone more than one button folds into the menu, so a card's
@@ -233,17 +241,25 @@
                 <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}{% if not labelled %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}"{% endif %}>{% if action.icon and not table.label_only %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</button>
                 {%- endif %}
                 {%- endfor %}
-                {%- if row.menu or row.inline | length > 1 %}
+                {%- if has_menu or row.inline | length > 1 %}
                 {%- set more %}<summary class="nv-row-action nv-dd-trigger" data-style="icon-button" data-color="gray" data-dropdown-trigger aria-label="{{ __("More actions") }}" data-tooltip="{{ __("More actions") }}">{{ svg_icon(name="ellipsis") }}</summary>{% endset %}
-                <div class="nv-row-menu"{% if not row.menu %} data-folded-only{% endif %}>
+                <div class="nv-row-menu"{% if not has_menu %} data-folded-only{% endif %}>
                 {%- call nv.dropdown(label=__("More actions"), trigger=more, placement="bottom-end", width="13rem") %}
                 <div class="nv-dd-list" role="group">
+                  {%- if opens and row.view_url %}
+                  <a class="nv-dd-item" role="menuitem" tabindex="-1" data-color="gray"{{ view_goes }}>{{ svg_icon(name="eye") }}<span class="nv-dd-label">{{ __("View") }}</span></a>
+                  {%- endif %}
+                  {%- if opens and row.edit_refused %}
+                  {{ nv.refused_item(__("Edit"), row.edit_refused, icon="pencil") }}
+                  {%- elif opens and row.editable %}
+                  <a class="nv-dd-item" role="menuitem" tabindex="-1" data-color="gray"{{ edit_goes }}>{{ svg_icon(name="pencil") }}<span class="nv-dd-label">{{ __("Edit") }}</span></a>
+                  {%- endif %}
                   {{- nv.action_items(row.inline, row.menu, own_id ~ "row-actions", row.key) }}
                 </div>
                 {%- endcall %}
                 </div>
                 {%- endif %}
-                {%- if table.row_menu and not row.menu %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="ellipsis") }}</span>{% endif %}
+                {%- if table.row_menu and not has_menu %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="ellipsis") }}</span>{% endif %}
               </div>
             </td>
             {% endif %}

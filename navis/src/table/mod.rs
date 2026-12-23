@@ -96,17 +96,18 @@ pub use self::row::TableRow;
 pub(crate) use self::spec::*;
 pub(crate) use self::tabs::TabSpec;
 
-/// Where a row's actions show, besides edit, which is always a button: in the row's "⋯" menu,
-/// as buttons beside edit, or the first few as buttons and the rest in the menu.
-/// [`Table::row_actions`], [`Panel::row_actions`](crate::Panel::row_actions). Without one a
-/// row shows a lone action with an icon as a button and more than one in the menu. Delete is
-/// always the last.
+/// Where a row's actions show: all of them in the row's "⋯" menu, view and edit first, or as
+/// buttons at the end of the row. [`Table::row_actions`],
+/// [`Panel::row_actions`](crate::Panel::row_actions). A row that offers one thing only shows it
+/// as a button, not as a menu. Delete is always the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RowActions {
+    /// All in the menu, as without a placement.
     Menu,
+    /// View, edit and every action as buttons.
     Inline,
-    /// This many as buttons, in the order the resource lists them, the rest in the menu.
+    /// View, edit and this many actions as buttons, in the order the resource lists them, the rest in the menu.
     FirstInline(u8),
 }
 

@@ -268,7 +268,7 @@ impl<M: TableOf, C: Cursor> Table<M, C> {
         self.setting(|table| table.search_debounce = Some(pause))
     }
 
-    /// Where the rows' actions show besides edit: `RowActions::Menu`, `RowActions::Inline` or
+    /// Where the rows' actions show: `RowActions::Menu`, the default, `RowActions::Inline` or
     /// `RowActions::FirstInline(2)`. An action's own [`shown`](crate::Action::shown) wins; the
     /// panel's [`row_actions`](crate::Panel::row_actions) otherwise.
     #[must_use]

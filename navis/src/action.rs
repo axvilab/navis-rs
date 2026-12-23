@@ -297,7 +297,7 @@ pub(crate) struct Spec<M: Model> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Shown {
-    /// A button of its own beside edit.
+    /// A button of its own beside the menu.
     Inline,
     /// An item of the row's "⋯" menu.
     Menu,
@@ -736,7 +736,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     }
 
     /// A row action's: where a row shows its button, whatever the table's
-    /// [`row_actions`](crate::Table::row_actions) say: `.shown(Shown::Inline)` beside edit,
+    /// [`row_actions`](crate::Table::row_actions) say: `.shown(Shown::Inline)` beside the menu,
     /// `.shown(Shown::Menu)` in the row's "⋯" menu. The record's header does the same with an
     /// action offered there by [`on_record`](Action::on_record). On a phone every button but
     /// edit goes in the menu.

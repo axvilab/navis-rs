@@ -13,7 +13,7 @@ use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
     MenuGroup, MenuParent, MorphKind, Notice, Operation, PageContext, Parent, Place, RecordContext, RecordView,
-    Relations, Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
+    Relations, Resource, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -195,7 +195,6 @@ impl Resource for Products {
             .since()
             .hidden_by_default()
             .reorderable_columns()
-            .row_actions(RowActions::FirstInline(1))
             .filter(Product::status)
             .default_value(Status::Active)
             .default_value(Status::Draft)
@@ -214,12 +213,7 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(
-                Action::replicate()
-                    .except([Product::sku])
-                    .on_record()
-                    .shown(Shown::Inline),
-            )
+            .row(Action::replicate().except([Product::sku]).on_record())
             .row(
                 Action::new("Restock")
                     .icon(Icon::PackagePlus)

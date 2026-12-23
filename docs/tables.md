@@ -123,10 +123,10 @@ on over more lines instead.
 
 ## Row actions
 
-Edit is a button at the end of each row. A resource's other row actions, and delete, go by
-default where they fit: a lone action with an icon is a button beside edit, and more than one
-go in the row's "⋯" menu. A table can place them, and an action can say where it goes, whatever
-the table says:
+A click on a row opens its record. Everything else a row offers is in the "⋯" menu at its end:
+view, edit, the resource's row actions, and delete. When a table's rows offer one thing only, it
+is a button instead of a menu. A table can ask for buttons, and an action can say where it goes,
+whatever the table says:
 
 ```rust
 .row_actions(RowActions::FirstInline(1))
@@ -139,8 +139,9 @@ Action::new("Resend the receipt")
     .shown(Shown::Menu)
 ```
 
-`RowActions::Menu` puts them all in the menu, `RowActions::Inline` all beside edit, and
-`RowActions::FirstInline(n)` the first n, in the order the resource lists them. Delete is
+`RowActions::Menu` is the default. With `RowActions::Inline` view, edit and every action are
+buttons, and with `RowActions::FirstInline(n)` view, edit and the first n actions, in the order the
+resource lists them, with the rest in the menu. Delete is
 always the last, in the danger colour. An action keeps its place on every row: a row whose
 action is hidden leaves its place empty, and the next action doesn't move up, so the buttons
 line up down the table. `ButtonContent::Icon`, the default, shows a button's icon

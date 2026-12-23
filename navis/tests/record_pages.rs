@@ -7,7 +7,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use navis::{
     Action, Actions, Color, Currency, Done, Empty, Form, Icon, LabelPosition, Place, RecordContext, RecordView,
-    Resource, Table, ViewStyle,
+    Resource, RowActions, Table, ViewStyle,
 };
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
@@ -172,6 +172,10 @@ impl Resource for Shelf {
         query.filter(Product::status.eq("active"))
     }
 
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.column(Product::name).row_actions(RowActions::Inline)
+    }
+
     fn form(form: Form<Product>) -> Form<Product> {
         form.field(Product::name)
     }
@@ -272,8 +276,8 @@ async fn a_record_has_its_own_page() -> laravel::Result<()> {
     Ok(())
 }
 
-/// The eye on each row opens the record's page, and so does a click on the row; the pencil
-/// still opens the form.
+/// The first item of a row's menu opens the record's page, and so does a click on the row; the
+/// next one opens the form. Neither is a button beside the menu too.
 #[tokio::test]
 async fn rows_open_the_records_page() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -283,11 +287,26 @@ async fn rows_open_the_records_page() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_see_in_order(&[
+            "aria-label=\"More actions\"",
             "data-row-link href=\"/admin/products/1\"",
-            "aria-label=\"View\"",
+            "<span class=\"nv-dd-label\">View</span>",
             "href=\"/admin/products/1/edit\"",
+            "<span class=\"nv-dd-label\">Edit</span>",
+        ])
+        .assert_dont_see("aria-label=\"View\"")
+        .assert_dont_see("aria-label=\"Edit\"");
+    // A table that asks for buttons has both, and doesn't say them again in its menu.
+    app.get("/admin/shelf")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "data-row-link href=\"/admin/shelf/1\"",
+            "aria-label=\"View\"",
+            "href=\"/admin/shelf/1/edit\"",
             "aria-label=\"Edit\"",
-        ]);
+        ])
+        .assert_dont_see("<span class=\"nv-dd-label\">View</span>");
     Ok(())
 }
 
