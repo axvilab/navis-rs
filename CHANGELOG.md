@@ -9,7 +9,7 @@ All notable changes to Navis are written down here. The format follows
 ### Added
 
 - `Theme::frame("#1c1917")` colours the frame around the page: the menu, at the side or on top, and the
-  pages before the panel. Any colour does; what stands on it is white or dark as reads better.
+  pages before the panel. Dark or light: what stands on it is white or dark as reads better.
 
 ### Changed
 
@@ -36,9 +36,9 @@ All notable changes to Navis are written down here. The format follows
   sheet at the window's side, and beside it the initials of the panel's name fill the window in
   the panel's own dark colour, worked out from `Theme::primary` when that is set. The heading is "Good
   to see you again", in every built-in language. A copied `navis::auth.login` or `navis::auth.card`
-  goes on working as it was.
-- An application that keeps its own copy of `navis::resources._list` has the old row until it
-  copies the template again.
+  goes on working, on a plain ground.
+- An application that keeps its own copy of `navis::resources._list` has view and edit as icons until it
+  copies the template again; an action that was the only one beside them is in the menu there too.
 
 ## [0.12.0] - 2026-12-22
 

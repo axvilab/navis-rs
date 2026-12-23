@@ -60,6 +60,7 @@
   --nv-frame-on: #fff;
   /* The page's ink, for what is a part of the page inside the menu. */
   --nv-page-ink: var(--nv-ink);
+  --nv-page-muted: var(--nv-muted);
   --nv-frame-ink: color-mix(in srgb, var(--nv-frame-on) 74%, var(--nv-frame));
   --nv-frame-muted: color-mix(in srgb, var(--nv-frame-on) 58%, var(--nv-frame));
   --nv-frame-hover: color-mix(in srgb, var(--nv-frame-on) 9%, var(--nv-frame));
@@ -1506,6 +1507,7 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
   [data-top-navigation] .nv-main { min-height: 100dvh; margin: 0; border-radius: 0; background: none; }
   [data-top-navigation] .nv-topbar { top: 0; border: 0; border-radius: 0; background: var(--nv-frame); color: var(--nv-frame-ink); }
   [data-top-navigation] .nv-topbar::before { content: none; }
+  [data-top-navigation] .nv-topbar-start { --nv-ink: var(--nv-frame-on); --nv-muted: var(--nv-frame-ink); }
   [data-top-navigation] .nv-topbar-brand { --nv-ink: var(--nv-frame-on); color: var(--nv-frame-on); }
   [data-top-navigation] .nv-topbar > .nv-btn { border-color: transparent; background: none; box-shadow: none; color: var(--nv-frame-ink); }
   [data-top-navigation] .nv-topbar > .nv-btn:hover { background: var(--nv-frame-hover); color: var(--nv-frame-on); }
@@ -2207,6 +2209,7 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 /* ---- Components: drop-down menus, modal dialogs, tabs ------------------------- */
 
 .nv-dd { position: relative; display: inline-block; }
+.nv-topbar .nv-dd-panel { --nv-ink: var(--nv-page-ink); --nv-muted: var(--nv-page-muted); }
 .nv-dd-panel {
   position: fixed;
   z-index: 50;
@@ -2217,6 +2220,8 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
   border: 1px solid var(--nv-line);
   border-radius: calc(var(--r) * 1.2);
   background: var(--nv-surface);
+  /* The bar a menu opens from may have light text on its dark ground. */
+  color: var(--nv-ink);
   box-shadow: var(--nv-float-shadow);
   animation: nv-dd-in 0.12s ease-out;
 }
@@ -3368,6 +3373,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   .nv-main { min-height: 100dvh; margin: 0; border-radius: 0; background: none; }
   .nv-topbar { top: 0; border: 0; border-radius: 0; background: var(--nv-frame); color: var(--nv-frame-ink); }
   .nv-topbar::before { content: none; }
+  .nv-topbar-start { --nv-ink: var(--nv-frame-on); --nv-muted: var(--nv-frame-ink); }
   .nv-topbar-brand { --nv-ink: var(--nv-frame-on); color: var(--nv-frame-on); }
   .nv-topbar > .nv-btn { border-color: transparent; background: none; box-shadow: none; color: var(--nv-frame-ink); }
   .nv-topbar > .nv-btn:hover { background: var(--nv-frame-hover); color: var(--nv-frame-on); }

@@ -308,9 +308,11 @@ pub(crate) struct TableView {
     /// Whether the user may change or run an action on any of the rows shown, so the rows have
     /// buttons.
     pub has_actions: bool,
-    /// Whether the rows' actions besides editing go in a menu: when any row has more than one,
-    /// or one without an icon, every row has the menu, so its place is the same on every row.
+    /// Whether any row has actions in its menu: an older copy of the list's template keeps the
+    /// menu's place by it.
     pub row_menu: bool,
+    /// Whether any row has a menu, with view and edit in it or not, so the others keep its place.
+    pub any_menu: bool,
     /// Where the rows' actions show: `menu`, `inline` or `first` (the first `first_inline` of
     /// them); none for the panel's own rule.
     pub row_actions: Option<&'static str>,
@@ -650,6 +652,7 @@ pub(crate) fn view<M: TableRow + std::fmt::Debug>(
             .iter()
             .any(|rights| rights.edit || rights.edit_refused.is_some() || rights.view || !rights.actions.is_empty()),
         row_menu: false,
+        any_menu: false,
         row_actions: match shape.table.row_actions.or(cx.panel.row_actions) {
             None => None,
             Some(RowActions::Menu) => Some("menu"),
@@ -924,7 +927,7 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
 
 /// Splits each row's actions of a table, as JSON, between buttons beside edit (`inline`) and
 /// the row's menu (`menu`), as the table and each action say; delete is always the last of
-/// either. `row_menu` says whether any row has a menu, `row_edit` whether any row may be edited.
+/// either. `any_menu` says whether any row has a menu, `row_edit` whether any row may be edited.
 ///
 /// Without a placement, or with `RowActions::Menu`, view and edit are the first items of the
 /// menu too (`opens_in_menu`), so a row is its data and one "⋯". A table whose rows offer one
@@ -978,7 +981,7 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
             }
         })
         .collect();
-    let mut any_menu = false;
+    let (mut any_menu, mut any_actions) = (false, false);
     for row in table["rows"].as_array_mut().into_iter().flatten() {
         let actions = row["actions"].as_array().cloned().unwrap_or_default();
         let (mut inline, mut menu, mut slots) = (Vec::new(), Vec::new(), Vec::new());
@@ -1003,12 +1006,15 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
         let opens = row["editable"].as_bool().unwrap_or(false)
             || row["edit_refused"].is_string()
             || row["view_url"].is_string();
+        any_actions |= !menu.is_empty();
         any_menu |= !menu.is_empty() || (opens_in_menu && opens);
         row["inline"] = serde_json::Value::Array(inline);
         row["menu"] = serde_json::Value::Array(menu);
         row["slots"] = serde_json::Value::Array(slots);
     }
-    table["row_menu"] = serde_json::Value::Bool(any_menu);
+    // For an application's older copy of the list, whose menu never holds view and edit.
+    table["row_menu"] = serde_json::Value::Bool(any_actions);
+    table["any_menu"] = serde_json::Value::Bool(any_menu);
     table["row_edit"] = serde_json::Value::Bool(any_edit);
     table["row_view"] = serde_json::Value::Bool(any_view);
     table["opens_in_menu"] = serde_json::Value::Bool(opens_in_menu);
@@ -1040,14 +1046,14 @@ mod tests {
 
         let table = placed(None, both());
         assert_eq!(table["opens_in_menu"], true);
-        assert_eq!(table["row_menu"], true);
+        assert_eq!(table["any_menu"], true);
         assert_eq!(table["rows"][0]["menu"][0]["url"], "/mail");
         assert_eq!(table["rows"][0]["inline"], json!([]));
         assert_eq!(placed(Some("menu"), both())["opens_in_menu"], true);
 
         // The only thing a row offers is a button, not a menu of one.
         assert_eq!(placed(None, edit())["opens_in_menu"], false);
-        assert_eq!(placed(None, edit())["row_menu"], false);
+        assert_eq!(placed(None, edit())["any_menu"], false);
         let lone = placed(None, json!({ "actions": [mail()] }));
         assert_eq!(lone["rows"][0]["inline"][0]["url"], "/mail");
         // Without an icon it has nothing to show as one.

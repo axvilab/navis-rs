@@ -45,7 +45,7 @@ impl Theme {
         Self::default()
     }
 
-    /// The accent: primary buttons, the current menu item, links. `"#2563eb"`, or an [`Rgb`].
+    /// The accent: primary buttons, links, and a dark shade of it for the frame. `"#2563eb"`, or an [`Rgb`].
     #[must_use]
     pub fn primary(mut self, color: impl Into<Rgb>) -> Self {
         self.palette.primary = Some(color.into());
@@ -90,7 +90,8 @@ impl Theme {
 
     /// The frame around the page: the menu, at the side or on top, and the pages before the panel.
     /// A dark sea blue by default, or, with [`primary`](Theme::primary) set, a dark shade of it.
-    /// Any colour does, a light one too: what stands on it is white or dark as reads better.
+    /// Dark or light: what stands on it is white or dark as reads better. A tone in between leaves
+    /// both less contrast.
     ///
     /// ```ignore
     /// Theme::new().frame("#f3f6f8") // a light menu
@@ -239,6 +240,11 @@ impl Palette {
             }
             (None, None) => {}
         }
+        if self.frame.is_some() || self.primary.is_some() {
+            // A colour of the application's own leaves less room for softer text than Navis's.
+            light.push_str("--nv-frame-ink:color-mix(in srgb,var(--nv-frame-on) 86%,var(--nv-frame));");
+            light.push_str("--nv-frame-muted:color-mix(in srgb,var(--nv-frame-on) 76%,var(--nv-frame));");
+        }
         for (name, color) in [
             ("success", &self.success),
             ("warning", &self.warning),
@@ -312,7 +318,8 @@ impl Rgb {
         }
     }
 
-    /// Whether dark text reads better on it than white, by the contrast of each (WCAG 2).
+    /// Whether the frame's dark text (`#10242f`) reads better on it than white, by the contrast of
+    /// each (WCAG 2): they are equal at 0.214.
     fn is_light(&self) -> bool {
         let Ok((red, green, blue)) = self.0 else { return false };
         let part = |channel: u8| {
@@ -323,7 +330,7 @@ impl Rgb {
                 ((value + 0.055) / 1.055).powf(2.4)
             }
         };
-        0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue) > 0.179
+        0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue) > 0.214
     }
 
     fn css(&self) -> Result<String, String> {
@@ -616,14 +623,18 @@ mod tests {
         let dark = Theme::new().primary("#1f7a4d").frame("#1c1917");
         assert!(!dark.has_light_frame());
         assert!(css(dark.clone()).contains("--nv-frame:#1c1917;"));
-        assert!(!css(dark).contains("--nv-frame-on"));
+        assert!(!css(dark).contains("--nv-frame-on:"));
+
+        // A middle grey: white reads better on it than the frame's dark text.
+        assert!(!Theme::new().frame("#777777").has_light_frame());
+        assert!(Theme::new().frame("#888888").has_light_frame());
 
         // Dark text on a light frame, and white again on its dark shade in the dark theme.
         let light = Theme::new().frame("#f3f6f8");
         assert!(light.has_light_frame());
         let light = css(light);
         assert!(
-            light.contains(":root{--nv-frame:#f3f6f8;--nv-frame-on:#10242f;}"),
+            light.contains(":root{--nv-frame:#f3f6f8;--nv-frame-on:#10242f;--nv-frame-ink:"),
             "{light}"
         );
         assert!(light.contains("[data-theme=\"dark\"]{--nv-frame-on:#fff;"), "{light}");

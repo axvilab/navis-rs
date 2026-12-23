@@ -261,7 +261,7 @@
                 {%- endcall %}
                 </div>
                 {%- endif %}
-                {%- if table.row_menu and not has_menu %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="ellipsis") }}</span>{% endif %}
+                {%- if table.any_menu and not has_menu %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="ellipsis") }}</span>{% endif %}
               </div>
             </td>
             {% endif %}
