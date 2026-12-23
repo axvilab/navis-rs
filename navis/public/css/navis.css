@@ -703,6 +703,8 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 /* Cut off by the window's foot, whatever the letter: nearly as wide as its side, in capitals
    that stand on a line below it. The second one is its outline, a step to the side. */
 .nv-entry-mark > span { font: 700 min(112vh, 78vw) / 1 var(--nv-font); letter-spacing: -0.05em; white-space: nowrap; user-select: none; position: absolute; inset-inline-start: -0.04em; bottom: -0.27em; color: var(--nv-frame-mark); }
+/* Two letters keep to the width of their side. */
+.nv-entry-mark > span[data-two] { font-size: min(96vh, 39vw); }
 .nv-entry-mark > span::after { content: attr(data-mark); position: absolute; inset: 0 auto auto 0.08em; color: transparent; -webkit-text-stroke: 1.5px var(--nv-frame-line); }
 .nv-entry-sheet {
   display: grid;
@@ -717,7 +719,8 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 @media (max-width: 59.99rem) {
   .nv-entry { grid-template-columns: minmax(0, 1fr); grid-template-rows: 8.5rem 1fr; padding: 0; }
   .nv-entry-mark { margin: 0 0 -1.375rem; }
-  .nv-entry-mark > span { font-size: 24rem; bottom: -0.52em; }
+  .nv-entry-mark > span,
+  .nv-entry-mark > span[data-two] { font-size: 17rem; bottom: -0.42em; }
   .nv-entry-sheet { grid-template-rows: auto auto; align-content: start; border-end-start-radius: 0; border-end-end-radius: 0; padding: calc(var(--gap) * 2) var(--nv-edge, 1rem); z-index: 1; }
 }
 

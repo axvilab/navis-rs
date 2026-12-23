@@ -1,12 +1,12 @@
 {#- The page of everyone who isn't in the panel yet: a sheet at the side with what is asked of
-    them, and beside it the panel's initial, as large as the window. On a phone the initial is
-    the head of the page. A page extends it with a `sheet` block. -#}
+    them, and beside it the panel's initials, as large as the window. On a phone they are the
+    head of the page. A page extends it with a `sheet` block. -#}
 {% extends "navis::layout" %}
 {% import "navis::components" as nv %}
 {% block body %}
 <main class="nv-entry" id="content">
-  {%- set mark = brand.name | first | upper %}
-  <div class="nv-entry-mark" aria-hidden="true"><span data-mark="{{ mark }}">{{ mark }}</span></div>
+  {%- set mark = brand.initials %}
+  <div class="nv-entry-mark" aria-hidden="true"><span data-mark="{{ mark }}"{% if mark | length > 1 %} data-two{% endif %}>{{ mark }}</span></div>
   <div class="nv-entry-sheet">
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
     {% block sheet %}{% endblock sheet %}

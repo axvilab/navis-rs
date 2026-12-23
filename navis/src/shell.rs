@@ -473,6 +473,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "current": page.current,
         "brand": {
             "name": settings.brand,
+            // "HS" for "Harbor Supplies", "N" for "Navis": what fills the pages before the panel.
+            "initials": initials_of(&settings.brand),
             "favicon": favicon,
             "mark": mark_url,
             // A logo of the application's own takes the place of the mark and the name.

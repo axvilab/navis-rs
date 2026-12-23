@@ -30,7 +30,7 @@ All notable changes to Navis are written down here. The format follows
   thing only show it as a button. `.row_actions(RowActions::Inline)` on a table or the panel brings
   the buttons back, and a table with `Inline` or `FirstInline(n)` looks as it did.
 - The pages before the panel, signing in, a forgotten password and verifying an email address, are a
-  sheet at the window's side, and beside it the first letter of the panel's name fills the window in
+  sheet at the window's side, and beside it the initials of the panel's name fill the window in
   the panel's own dark colour, worked out from `Theme::primary` when that is set. The heading is "Good
   to see you again", in every built-in language. A copied `navis::auth.login` or `navis::auth.card`
   goes on working as it was.
