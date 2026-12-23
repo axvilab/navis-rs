@@ -57,16 +57,14 @@ use navis::{NewUser, Panel};
 
 ```rust
 .with_providers(|providers| {
-    providers.add(
-        Panel::<User>::new().make_user(async |new: NewUser| {
-            create!(User {
-                name: new.name,
-                email: new.email,
-                password: new.password,
-            })
-            .await
-        }),
-    );
+    providers.add(Panel::<User>::new().make_user(async |new: NewUser| {
+        create!(User {
+            name: new.name,
+            email: new.email,
+            password: new.password,
+        })
+        .await
+    }));
 })
 ```
 

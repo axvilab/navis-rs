@@ -1,7 +1,8 @@
+use navis::{Currency, Form, Icon, Resource, Table};
+
 use laravel::model::model;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use navis::{Currency, Form, Icon, Resource, Table};
 
 #[model]
 pub struct Supplier {
