@@ -235,5 +235,6 @@
     "Reason": "Причина",
     "Refunded": "Гроші повернуто",
     "Who buys, and where the invoices and the parcels go.": "Хто купує, куди надсилати рахунки й посилки.",
-    "Shipping rate": "Тариф доставки"
+    "Shipping rate": "Тариф доставки",
+    "It is on orders: archive it instead": "Є в замовленнях: краще перенести в архів"
 }

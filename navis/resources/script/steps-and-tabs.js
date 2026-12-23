@@ -213,7 +213,12 @@ NavisParts.push(function stepsAndTabs(nv) {
     // A field named in the list of what is wrong, in a part not shown.
     var link = event.target.closest('.nv-error-summary a[href^="#"]');
     var target = link && document.getElementById(link.getAttribute("href").slice(1));
-    if (target) revealInForm(target);
+    if (!target) return;
+    revealInForm(target);
+    // A choice of several is no control itself: its first one takes the focus, once the browser
+    // has gone to the link's place.
+    var control = !target.matches("input, select, textarea") && target.querySelector("input:not([type=hidden]), select, textarea");
+    if (control) setTimeout(function () { control.focus({ preventScroll: true }); });
   });
 
   // Enter in a step before the last is "Next", not the form's send. A field's action sends the
