@@ -380,7 +380,7 @@ async fn the_theme_reaches_every_page() -> laravel::Result<()> {
     for page in [app.get("/admin/login").await, app.get("/admin").acting_as(&admin).await] {
         page.assert_ok()
             .assert_see("<style nonce=\"")
-            .assert_see(":root{--nv-brand:#2563eb;}")
+            .assert_see(":root{--nv-brand:#2563eb;--nv-frame:")
             .assert_see("<link rel=\"stylesheet\" href=\"/css/admin.css\">")
             .assert_see("src=\"/img/logo.svg\"")
             .assert_see("src=\"/img/logo-dark.svg\"")

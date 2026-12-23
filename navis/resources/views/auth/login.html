@@ -1,11 +1,9 @@
-{% extends "navis::layout" %}
+{% extends "navis::auth.sheet" %}
 {% import "navis::components" as nv %}
-{% block body %}
-<main class="nv-login" id="content">
-  <form method="post" action="{{ panel }}/login" class="nv-login-card" novalidate>
+{% block sheet %}
+  <form method="post" action="{{ panel }}/login" class="nv-login-card" data-size="lg" novalidate>
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
-    <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
-    <h1 class="nv-login-title">{{ __("Please sign in", lang=lang) }}</h1>
+    <h1 class="nv-login-title">{{ __("Good to see you again", lang=lang) }}</h1>
     {%- if note is defined and note %}
     {#- What the panel says to everyone who signs in: `login_note(..)`. #}
     {{ nv.callout(color="info", heading=note) }}
@@ -26,11 +24,12 @@
       {#- The eye button shows the password as text and back; it needs the script. #}
       {{ nv.input(name="password", id="nv-password", type="password", autocomplete="current-password", required=true, suffix_action=nv.affix_button(label=__("Show password", lang=lang), icon_alias="auth.password-show", pressed_icon_alias="auth.password-hide", attrs={"data-password-toggle": "", "aria-controls": "nv-password"})) }}
     {% endcall %}
-    {%- if forgot_url is defined and forgot_url %}
-    <div class="nv-login-forgot">{{ nv.link(label=__("Forgot your password?", lang=lang), href=forgot_url, size="sm") }}</div>
-    {%- endif %}
-    {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
+    <div class="nv-login-row">
+      {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
+      {%- if forgot_url is defined and forgot_url %}
+      <span class="nv-login-forgot">{{ nv.link(label=__("Forgot your password?", lang=lang), href=forgot_url, size="sm") }}</span>
+      {%- endif %}
+    </div>
     {{ nv.button(label=__("Sign in", lang=lang), type="submit", class="nv-login-submit") }}
   </form>
-</main>
-{% endblock body %}
+{% endblock sheet %}

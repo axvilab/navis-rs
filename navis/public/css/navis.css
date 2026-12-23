@@ -50,6 +50,11 @@
   --nv-modal-shadow: 0 24px 64px rgb(15 27 35 / 0.28);
   --nv-modal-border: transparent;
   --nv-backdrop: rgb(15 27 35 / 0.5);
+  /* The dark frame around a sheet, and a mark on it, a shade lighter. A theme works them out
+     from its own colour. */
+  --nv-frame: #0e2b3d;
+  --nv-frame-mark: oklch(from var(--nv-frame) calc(l + 0.05) c h);
+  --nv-frame-line: oklch(from var(--nv-frame) calc(l + 0.11) c h);
 
   --nv-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --nv-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -98,6 +103,7 @@
   --nv-modal-shadow: 0 28px 80px rgb(0 0 0 / 0.7), 0 2px 10px rgb(0 0 0 / 0.45);
   --nv-modal-border: #3a5263;
   --nv-backdrop: rgb(3 8 12 / 0.66);
+  --nv-frame: #0a1b26;
   --nv-gray-bg: #23343f;    --nv-gray-fg: #b6c4cd;
   --nv-success-bg: #163627; --nv-success-fg: #7fd6a8;
   --nv-warning-bg: #3a2d10; --nv-warning-fg: #f3c56b;
@@ -591,20 +597,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   min-height: 100vh;
   padding: calc(var(--gap) * 2);
   background: var(--nv-canvas);
-  position: relative;
-  isolation: isolate;
-}
-/* A nautical chart's grid, faint and fading towards the edges. */
-.nv-login::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  --grid: color-mix(in oklab, var(--nv-line) 70%, transparent);
-  background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 4.5rem 4.5rem,
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 4.5rem 4.5rem;
-  mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);
 }
 
 .nv-login-card {
@@ -619,13 +611,48 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 }
 .nv-login-brand { font-weight: 650; font-size: calc(var(--fs) * 1.15); }
 .nv-login-title { margin: 0; font-size: calc(var(--fs) * 1.45); font-weight: 650; letter-spacing: -0.02em; }
-/* "Forgot your password?", tucked under the password field at its end. */
-.nv-login-forgot { justify-self: end; margin-top: calc(var(--gap) * -0.75); font-size: calc(var(--fs) * 0.92); }
+/* "Remember me" and, at the other end, "Forgot your password?"; one under the other when long. */
+.nv-login-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nv-space-4) var(--gap); }
+.nv-login-forgot { font-size: calc(var(--fs) * 0.92); }
+/* On its own under the password field, as a copied sign-in page has it. */
+.nv-login-card > .nv-login-forgot { justify-self: end; margin-top: calc(var(--gap) * -0.75); }
 /* The pages before the panel (`auth/card.html`): their buttons as wide as the card, as the
    sign-in button is, one under the other; the way back centred under them. */
 .nv-login-card .nv-form-actions { display: grid; }
 .nv-login-card :is(.nv-form-actions, .nv-block) > .nv-btn:not([data-variant="ghost"]) { width: 100%; }
 .nv-login-card > .nv-block:has(> .nv-btn[data-variant="ghost"]) { justify-self: center; }
+
+/* The pages before the panel: a sheet at the window's side, in a frame of the panel's own colour
+   that carries its initial. */
+.nv-entry {
+  --edge: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(36rem, 46vw);
+  min-height: 100dvh;
+  padding: var(--edge);
+  background: var(--nv-frame);
+}
+.nv-entry-mark { position: relative; overflow: hidden; min-width: 0; margin: calc(var(--edge) * -1) 0 calc(var(--edge) * -1) calc(var(--edge) * -1); }
+/* Cut off by the window's foot, whatever the letter: nearly as wide as its side, in capitals
+   that stand on a line below it. The second one is its outline, a step to the side. */
+.nv-entry-mark > span { font: 700 min(112vh, 78vw) / 1 var(--nv-font); letter-spacing: -0.05em; white-space: nowrap; user-select: none; position: absolute; inset-inline-start: -0.04em; bottom: -0.27em; color: var(--nv-frame-mark); }
+.nv-entry-mark > span::after { content: attr(data-mark); position: absolute; inset: 0 auto auto 0.08em; color: transparent; -webkit-text-stroke: 1.5px var(--nv-frame-line); }
+.nv-entry-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: calc(var(--gap) * 2);
+  padding: calc(var(--gap) * 2.5) calc(var(--gap) * 3);
+  border-radius: 1.375rem;
+  background: var(--nv-surface);
+}
+.nv-entry-sheet > .nv-login-card { align-self: center; justify-self: center; width: min(100%, var(--nv-login)); padding: 0 0 calc(var(--gap) * 4); border: 0; background: none; box-shadow: none; }
+.nv-entry-sheet .nv-login-title { margin-bottom: calc(var(--gap) * 0.75); font-size: calc(var(--fs) * 2.1); font-weight: 650; line-height: 1.1; letter-spacing: -0.035em; text-wrap: balance; }
+@media (max-width: 59.99rem) {
+  .nv-entry { grid-template-columns: minmax(0, 1fr); grid-template-rows: 8.5rem 1fr; padding: 0; }
+  .nv-entry-mark { margin: 0 0 -1.375rem; }
+  .nv-entry-mark > span { font-size: 24rem; bottom: -0.52em; }
+  .nv-entry-sheet { grid-template-rows: auto auto; align-content: start; border-end-start-radius: 0; border-end-end-radius: 0; padding: calc(var(--gap) * 2) var(--nv-edge, 1rem); z-index: 1; }
+}
 
 /* ---- User menu -------------------------------------------------------------- */
 

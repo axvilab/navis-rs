@@ -200,7 +200,13 @@ struct Palette {
 impl Palette {
     fn write(&self, light: &mut String, dark: &mut String) -> Result<(), String> {
         if let Some(primary) = &self.primary {
-            let _ = write!(light, "--nv-brand:{};", primary.css()?);
+            let primary = primary.css()?;
+            // The frame keeps the hue and is dark enough for white text, whatever the colour.
+            let _ = write!(
+                light,
+                "--nv-brand:{primary};--nv-frame:color-mix(in oklab,{primary} 36%,#0a1216);"
+            );
+            let _ = write!(dark, "--nv-frame:color-mix(in oklab,{primary} 20%,#080f13);");
         }
         for (name, color) in [
             ("success", &self.success),
