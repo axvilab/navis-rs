@@ -28,7 +28,7 @@ const pictures = [
   { file: 'form/sections', page: '/admin/shipments/1/edit', height: 800 },
   { file: 'form/tabs', page: '/admin/tabbed-shipments/1/edit', height: 560 },
   { file: 'form/steps', page: '/admin/stepped-shipments/create', height: 560 },
-  { file: 'form/drawer', page: '/admin/tabbed-shipments', open: click('a[href$="/tabbed-shipments/6/edit"]') },
+  { file: 'form/drawer', page: '/admin/tabbed-shipments', open: edit(6) },
   { file: 'fields/text', page: voyage, fields: ['name'] },
   { file: 'fields/textarea', page: voyage, fields: ['cargo'] },
   { file: 'fields/markdown', page: voyage, fields: ['report'], column: 640 },
@@ -78,6 +78,18 @@ function click(selector) {
   }
 }
 
+// Opens a record's form from the menu at the end of its row.
+function edit(key) {
+  return async (page) => {
+    await page.click(`tr[data-key="${key}"] [data-dropdown-trigger]`)
+    await pause()
+    await page.click(`tr[data-key="${key}"] a[href$="/${key}/edit"][role=menuitem]`)
+    await pause()
+    await page.mouse.move(0, 0)
+    await pause()
+  }
+}
+
 function calendar(field) {
   return async (page) => {
     await page.click(`.nv-control:has([name=${field}]) button`)
@@ -113,6 +125,8 @@ function isolate(fields, column) {
   for (let parent = grid; parent !== document.body; parent = parent.parentElement) {
     for (const other of parent.parentElement.children) if (other !== parent) other.style.display = 'none'
     Object.assign(parent.parentElement.style, { display: 'block', padding: 0, margin: 0, maxWidth: 'none' })
+    // The page's sheet, without the frame around it.
+    Object.assign(parent.parentElement.style, { background: 'var(--nv-canvas)', borderRadius: 0, minHeight: '100vh' })
   }
   Object.assign(grid.style, {
     gridTemplateColumns: 'minmax(0, 1fr)',
