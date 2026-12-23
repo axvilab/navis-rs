@@ -140,12 +140,14 @@ async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) ->
         // Each cell names its column, which a phone shows beside the value; the first is the
         // row's title there.
         .assert_see("data-label=\"Name\"")
-        .assert_see(" data-first>")
+        .assert_see(" data-first")
         .assert_see("data-label=\"Price\"")
         // "No" is a usual state, grey, not an alarm.
         .assert_see("<span class=\"nv-cell-icon\" data-color=\"gray\" role=\"img\" aria-label=\"No\">")
         .assert_dont_see("data-color=\"danger\" role=\"img\"")
         .assert_see("Jan 5, 2026")
+        // A date shows whole, whatever room the texts take.
+        .assert_see("data-label=\"Released on\" style=\"--nv-col-cap: none\"")
         .assert_see("is-placeholder\">Not released")
         .assert_see("data-copy=\"SKU-001\"")
         // Newest first until someone sorts.

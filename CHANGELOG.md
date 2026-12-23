@@ -15,6 +15,7 @@ All notable changes to Navis are written down here. The format follows
 
 - The buttons of a record's form stay in view on its page while the form scrolls, as they do in a dialog,
   without `Window::sticky_footer()`.
+- Dates, times and numbers in a list always show whole; long texts give up the room.
 - A list with long texts opens and sorts faster: how wide its texts may be is worked out from the columns' widths, not tried a dozen times.
 - A list lies on the page's sheet without a card of its own. Its search and filters stand together at the
   start, and what is done with it, grouping, export and columns, at the end, with their names on a wide

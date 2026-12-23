@@ -82,6 +82,9 @@ fn widths<M>(
             }
             let shrink = column.width.is_none() && !text[at];
             let style = (!style.is_empty()).then(|| style.join("; "));
+            // A date or a number cut short says something else, so it shows whole.
+            let whole = shrink && kind(column).is_some_and(|kind| !matches!(kind, Kind::Text | Kind::Other));
+            let cap = cap.or_else(|| whole.then(|| "none".to_owned()));
             (style, cap.map(|cap| format!("--nv-col-cap: {cap}")), shrink)
         })
         .collect()
