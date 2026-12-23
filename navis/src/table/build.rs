@@ -14,7 +14,7 @@ impl<M: TableOf> Table<M> {
 impl<M: TableRow> TableSpec<M> {
     /// The table generated from the model: a column for each of its columns, the key of a
     /// listed belongs-to, or the type and key of a listed morph-to, showing the related record
-    /// instead.
+    /// instead. `updated_at` starts hidden.
     fn generated(relations: Vec<RelationSpec>) -> Self {
         Self {
             generated: M::columns()
@@ -36,7 +36,14 @@ impl<M: TableRow> TableSpec<M> {
                             }
                             _ => None,
                         })
-                        .unwrap_or_else(|| ColumnSpec::new(field.name, Read::Field(field.value, field.field)))
+                        .unwrap_or_else(|| {
+                            let mut column = ColumnSpec::new(field.name, Read::Field(field.value, field.field));
+                            // Rarely asked for, and wide: it leaves its room to the others.
+                            if field.name == "updated_at" {
+                                column.toggle = Toggle::Hidden;
+                            }
+                            column
+                        })
                 })
                 .collect(),
             named: Vec::new(),

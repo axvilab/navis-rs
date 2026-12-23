@@ -110,6 +110,8 @@ async fn a_generated_table_shows_what_the_model_shows(connection: ConnectionConf
         .assert_see_in_order(&["Id", "Name", "Email", "Is admin", "Created at"])
         .assert_see("demo@example.com")
         .assert_see("customer@example.com")
+        // When a record last changed is a click away, not a column of every list.
+        .assert_see_in_order(&["data-col=\"updated_at\"", "data-user-hidden"])
         .assert_dont_see("data-col=\"password\"")
         .assert_dont_see("data-col=\"remember_token\"")
         .assert_dont_see("$argon2")

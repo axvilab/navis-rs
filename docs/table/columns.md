@@ -6,8 +6,8 @@ order: 1
 
 # Columns
 
-Without `fn table` a resource's list shows every column of the model. Name the ones you want, in your
-order:
+Without `fn table` a resource's list shows every column of the model; `updated_at` waits hidden behind
+the "Columns" button. Name the ones you want, in your order:
 
 ```rust
 fn table(table: Table<Shipment>) -> Table<Shipment> {

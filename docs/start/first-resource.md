@@ -98,7 +98,7 @@ pub credit_limit_cents: i64,
 
 ## Choose the columns
 
-Without a `table` the list shows every column. Name the ones you want, in your order:
+Without a `table` the list shows every column; `updated_at` waits hidden behind the "Columns" button. Name the ones you want, in your order:
 
 ```rust
 fn table(table: Table<Supplier>) -> Table<Supplier> {
