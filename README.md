@@ -292,6 +292,7 @@ Panel::<User>::new()
         .primary("#16a34a")                                // one colour per role of `Color`:
         .neutral("#71717a")                                // primary, neutral, success,
         .success("#0d9488")                                // warning, danger, info
+        .frame("#1c1917")                                  // the menu and what is around the page
         .font(Font::file("Inter", "/fonts/inter.woff2"))   // served by your app, no other host
         .radius(Radius::Round)
         .content_width(Width::Medium)

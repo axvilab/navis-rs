@@ -6,8 +6,18 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Theme::frame("#1c1917")` colours the frame around the page: the menu, at the side or on top, and the
+  pages before the panel. Any colour does; what stands on it is white or dark as reads better.
+
 ### Changed
 
+- The page is a sheet with round corners in a dark frame that holds the menu, and the open page's entry
+  runs into the sheet. A menu's group is a caption over its entries, without its icon in the sidebar.
+  The frame is a dark shade of `Theme::primary` when that is set, and `Theme::new().frame("#ffffff")`
+  makes the menu light again. On a dark frame the brand shows the logo given with `Logo::dark`; a logo
+  without one stands on a light plate.
 - A table's row shows its data and one "⋯": view and edit are the first items of the menu, before the
   row's actions and delete, and a click on the row opens the record as before. Rows that offer one
   thing only show it as a button. `.row_actions(RowActions::Inline)` on a table or the panel brings

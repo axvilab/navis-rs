@@ -1,6 +1,6 @@
 {% import "navis::components" as nv %}
 <!doctype html>
-<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="{{ 'dark' if theme.choice == 'dark' else 'light' }}" data-user-theme="{{ theme.choice }}"{% if top_navigation %} data-top-navigation{% endif %}>
+<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="{{ 'dark' if theme.choice == 'dark' else 'light' }}" data-user-theme="{{ theme.choice }}"{% if top_navigation %} data-top-navigation{% endif %}{% if theme.light_frame %} data-light-frame{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

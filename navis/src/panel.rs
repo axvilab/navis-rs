@@ -183,6 +183,8 @@ pub(crate) struct Settings {
     pub pickers: crate::form::PickerDefaults,
     /// The theme's CSS, empty for Navis's own look, and the application's stylesheets.
     pub theme_css: String,
+    /// The theme's frame is a light one: what stands on it is dark.
+    pub light_frame: bool,
     pub stylesheets: Vec<String>,
     /// The theme a user sees until they pick one.
     pub default_mode: crate::theme::Mode,
@@ -1207,6 +1209,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             view_empty: self.view_empty,
             pickers: self.pickers,
             theme_css,
+            light_frame: self.theme.has_light_frame(),
             stylesheets: self.theme.stylesheets().to_vec(),
             default_mode: self.theme.mode(),
             logo,

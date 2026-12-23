@@ -88,6 +88,19 @@ impl Theme {
         self
     }
 
+    /// The frame around the page: the menu, at the side or on top, and the pages before the panel.
+    /// A dark sea blue by default, or, with [`primary`](Theme::primary) set, a dark shade of it.
+    /// Any colour does, a light one too: what stands on it is white or dark as reads better.
+    ///
+    /// ```ignore
+    /// Theme::new().frame("#f3f6f8") // a light menu
+    /// ```
+    #[must_use]
+    pub fn frame(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.frame = Some(color.into());
+        self
+    }
+
     /// The font of the panel's text; the system's by default.
     #[must_use]
     pub fn font(mut self, font: Font) -> Self {
@@ -138,6 +151,11 @@ impl Theme {
 
     pub(crate) fn stylesheets(&self) -> &[String] {
         &self.stylesheets
+    }
+
+    /// Whether the frame is a light one, with dark text on it, in the light theme.
+    pub(crate) fn has_light_frame(&self) -> bool {
+        self.palette.frame.as_ref().is_some_and(Rgb::is_light)
     }
 
     /// The CSS that sets the theme's variables, empty for Navis's own look; or what is wrong
@@ -195,18 +213,31 @@ struct Palette {
     danger: Option<Rgb>,
     info: Option<Rgb>,
     gray: Option<Rgb>,
+    frame: Option<Rgb>,
 }
 
 impl Palette {
     fn write(&self, light: &mut String, dark: &mut String) -> Result<(), String> {
         if let Some(primary) = &self.primary {
-            let primary = primary.css()?;
-            // The frame keeps the hue and is dark enough for white text, whatever the colour.
-            let _ = write!(
-                light,
-                "--nv-brand:{primary};--nv-frame:color-mix(in oklab,{primary} 36%,#0a1216);"
-            );
-            let _ = write!(dark, "--nv-frame:color-mix(in oklab,{primary} 20%,#080f13);");
+            let _ = write!(light, "--nv-brand:{};", primary.css()?);
+        }
+        match (&self.frame, &self.primary) {
+            (Some(frame), _) => {
+                let color = frame.css()?;
+                let _ = write!(light, "--nv-frame:{color};");
+                if frame.is_light() {
+                    let _ = write!(light, "--nv-frame-on:#10242f;");
+                    let _ = write!(dark, "--nv-frame-on:#fff;");
+                }
+                let _ = write!(dark, "--nv-frame:color-mix(in oklab,{color} 12%,#050b0f);");
+            }
+            // A shade that keeps the hue and is dark enough for white text, whatever the colour.
+            (None, Some(primary)) => {
+                let color = primary.css()?;
+                let _ = write!(light, "--nv-frame:color-mix(in oklab,{color} 36%,#0a1216);");
+                let _ = write!(dark, "--nv-frame:color-mix(in oklab,{color} 12%,#050b0f);");
+            }
+            (None, None) => {}
         }
         for (name, color) in [
             ("success", &self.success),
@@ -279,6 +310,20 @@ impl Rgb {
             Some((red, green, blue)) => Self::new(red, green, blue),
             None => Self(Err(format!("the colour `{hex}` isn't written `#rgb` or `#rrggbb`"))),
         }
+    }
+
+    /// Whether dark text reads better on it than white, by the contrast of each (WCAG 2).
+    fn is_light(&self) -> bool {
+        let Ok((red, green, blue)) = self.0 else { return false };
+        let part = |channel: u8| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue) > 0.179
     }
 
     fn css(&self) -> Result<String, String> {
@@ -560,6 +605,30 @@ mod tests {
         ] {
             assert!(css.contains(part), "{part} in {css}");
         }
+    }
+
+    #[test]
+    fn the_frame_follows_the_accent_unless_it_is_given() {
+        let css = |theme: Theme| theme.css().expect("a valid theme");
+        assert_eq!(css(Theme::new()), "");
+        assert!(css(Theme::new().primary("#1f7a4d")).contains("--nv-frame:color-mix(in oklab,#1f7a4d 36%,"));
+
+        let dark = Theme::new().primary("#1f7a4d").frame("#1c1917");
+        assert!(!dark.has_light_frame());
+        assert!(css(dark.clone()).contains("--nv-frame:#1c1917;"));
+        assert!(!css(dark).contains("--nv-frame-on"));
+
+        // Dark text on a light frame, and white again on its dark shade in the dark theme.
+        let light = Theme::new().frame("#f3f6f8");
+        assert!(light.has_light_frame());
+        let light = css(light);
+        assert!(
+            light.contains(":root{--nv-frame:#f3f6f8;--nv-frame-on:#10242f;}"),
+            "{light}"
+        );
+        assert!(light.contains("[data-theme=\"dark\"]{--nv-frame-on:#fff;"), "{light}");
+
+        assert!(Theme::new().frame("sea").css().is_err());
     }
 
     #[test]

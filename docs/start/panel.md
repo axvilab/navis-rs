@@ -38,6 +38,13 @@ Some you may want early:
 | `.timezone(..)` | the clock times are shown by | UTC |
 | `.theme(..)` | colours, fonts, corners | the built-in look |
 
+The page is a sheet in a frame, which holds the menu. The frame is a dark sea blue; with a colour of
+your own it takes a dark shade of it, and any other colour is one line, a light one too:
+
+```rust
+.theme(Theme::new().primary("#1f7a4d").frame("#f3f6f8"))
+```
+
 ## Resources
 
 [A resource](first-resource.md) gives a model its addresses:

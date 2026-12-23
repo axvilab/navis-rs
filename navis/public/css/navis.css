@@ -53,8 +53,19 @@
   /* The dark frame around a sheet, and a mark on it, a shade lighter. A theme works them out
      from its own colour. */
   --nv-frame: #0e2b3d;
-  --nv-frame-mark: oklch(from var(--nv-frame) calc(l + 0.05) c h);
-  --nv-frame-line: oklch(from var(--nv-frame) calc(l + 0.11) c h);
+  --nv-frame-mark: color-mix(in srgb, var(--nv-frame), var(--nv-frame-on) 6%);
+  --nv-frame-line: color-mix(in srgb, var(--nv-frame), var(--nv-frame-on) 13%);
+  /* What stands on the frame: its strongest text, white on a dark one, then the entries of the
+     menu, its captions, and an entry under the pointer. */
+  --nv-frame-on: #fff;
+  /* The page's ink, for what is a part of the page inside the menu. */
+  --nv-page-ink: var(--nv-ink);
+  --nv-frame-ink: color-mix(in srgb, var(--nv-frame-on) 74%, var(--nv-frame));
+  --nv-frame-muted: color-mix(in srgb, var(--nv-frame-on) 58%, var(--nv-frame));
+  --nv-frame-hover: color-mix(in srgb, var(--nv-frame-on) 9%, var(--nv-frame));
+  /* The page is a sheet in the frame: this far from the window's edges, with corners this round. */
+  --nv-sheet-gap: 0.625rem;
+  --nv-sheet-radius: 1.125rem;
 
   --nv-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --nv-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -76,8 +87,6 @@
   --nv-gray-solid: #3d4b56; --nv-success-solid: #1f7a4d; --nv-warning-solid: #a86207; --nv-danger-solid: #be123c; --nv-info-solid: #1f5a99;
 
   --nv-sidebar: 15rem;
-  /* How far items inside a menu group sit to the right of the group's header. */
-  --nv-nav-indent: 0.875rem;
   --nv-sidebar-rail: calc(var(--h) + var(--gap) * 2);
   --nv-content: 80rem;
   /* How much of a colour goes into its soft background and its text. */
@@ -103,7 +112,7 @@
   --nv-modal-shadow: 0 28px 80px rgb(0 0 0 / 0.7), 0 2px 10px rgb(0 0 0 / 0.45);
   --nv-modal-border: #3a5263;
   --nv-backdrop: rgb(3 8 12 / 0.66);
-  --nv-frame: #0a1b26;
+  --nv-frame: #060f15;
   --nv-gray-bg: #23343f;    --nv-gray-fg: #b6c4cd;
   --nv-success-bg: #163627; --nv-success-fg: #7fd6a8;
   --nv-warning-bg: #3a2d10; --nv-warning-fg: #f3c56b;
@@ -178,32 +187,19 @@
 
 /* ---- Shell ------------------------------------------------------------------- */
 
-/* A length the browser can animate: the painted column moves together with the sidebar as it folds. */
-@property --nv-shell-side {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 
 .nv-shell {
-  /* The sidebar is as tall as the window and sticks; the shell paints its column the rest of
-     the way down, so a page longer than the window keeps the sidebar's colour to its end. */
-  --nv-shell-side: var(--nv-sidebar);
   display: grid;
   grid-template-columns: var(--nv-sidebar) minmax(0, 1fr);
   min-height: 100vh;
-  transition: grid-template-columns 0.18s ease, --nv-shell-side 0.18s ease;
-  background: linear-gradient(to right, var(--nv-surface) calc(var(--nv-shell-side) - 1px),
-    var(--nv-line) 0 var(--nv-shell-side), transparent 0) no-repeat;
+  transition: grid-template-columns 0.18s ease;
+  background: var(--nv-frame);
 }
-[dir="rtl"] .nv-shell {
-  background-image: linear-gradient(to left, var(--nv-surface) calc(var(--nv-shell-side) - 1px),
-    var(--nv-line) 0 var(--nv-shell-side), transparent 0);
-}
+.nv-body:has(> :is(.nv-shell, .nv-entry)) { background: var(--nv-frame); }
 .nv-shell.is-bare,
-[data-sidebar="collapsed"] .nv-shell.is-bare { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
+[data-sidebar="collapsed"] .nv-shell.is-bare { grid-template-columns: minmax(0, 1fr); }
 .nv-topbar-brand { display: inline-flex; align-items: center; color: inherit; text-decoration: none; white-space: nowrap; }
-[data-sidebar="collapsed"] .nv-shell { grid-template-columns: var(--nv-sidebar-rail) minmax(0, 1fr); --nv-shell-side: var(--nv-sidebar-rail); }
+[data-sidebar="collapsed"] .nv-shell { grid-template-columns: var(--nv-sidebar-rail) minmax(0, 1fr); }
 
 .nv-sidebar {
   position: sticky;
@@ -212,9 +208,28 @@
   flex-direction: column;
   height: 100vh;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nv-frame-line) transparent;
   padding: calc(var(--gap) * 1.5) var(--gap);
-  background: var(--nv-surface);
-  border-inline-end: 1px solid var(--nv-line);
+  background: var(--nv-frame);
+  color: var(--nv-frame-ink);
+  /* Everything in the menu takes the frame's shades for the page's. */
+  --nv-surface: var(--nv-frame);
+  --nv-surface-2: var(--nv-frame-hover);
+  --nv-ink: var(--nv-frame-on);
+  --nv-muted: var(--nv-frame-ink);
+  --nv-line: var(--nv-frame-line);
+  --nv-focus: color-mix(in srgb, var(--nv-frame-on) 65%, transparent);
+}
+/* On a dark frame the brand's logo is the one for the dark theme; one that has none stands on a
+   light plate, so dark letters still read. */
+:root:not([data-light-frame]) :is(.nv-sidebar, .nv-topbar-brand) .nv-logo-light { display: none; }
+:root:not([data-light-frame]) :is(.nv-sidebar, .nv-topbar-brand) .nv-logo-dark { display: block; }
+:root:not([data-light-frame], [data-theme="dark"]) :is(.nv-sidebar, .nv-topbar-brand) .nv-logo-only {
+  box-sizing: content-box;
+  padding: var(--nv-space-2) var(--nv-space-4);
+  border-radius: var(--r);
+  background: #fff;
 }
 
 .nv-brand {
@@ -282,14 +297,16 @@ img.nv-brand-mark { background: none; }
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+/* On the frame a badge is its number alone, in a shade of its colour that reads there. */
+.nv-sidebar .nv-nav-item .nv-nav-badge { padding-inline: 0; background: none; color: color-mix(in oklab, var(--nv-c-solid) 38%, var(--nv-frame-on)); font-weight: 650; }
+.nv-sidebar .nv-nav-item[aria-current="page"] .nv-nav-badge { color: var(--nv-c-fg); }
 .nv-nav-badge-text { overflow: hidden; text-overflow: ellipsis; }
-/* Sub-items hang off a line from their parent. */
+/* Sub-items stand a step in, under their parent's label. */
 .nv-nav-children {
   display: grid;
   gap: var(--nv-space-1);
   margin-inline-start: calc(var(--px) + var(--fs) * 0.6);
   padding-inline-start: calc(var(--gap) * 0.5);
-  border-inline-start: 1px solid var(--nv-line);
 }
 .nv-nav-child { min-height: calc(var(--h) * 0.85); }
 /* Only a wide window has the rail: a narrow one shows the whole menu in its drawer. */
@@ -312,18 +329,46 @@ img.nv-brand-mark { background: none; }
   }
   [data-sidebar="collapsed"] .nv-nav-children { margin: 0; padding: 0; border: 0; }
 }
-.nv-nav-item[aria-current="page"] {
-  background: var(--nv-brand-soft);
-  color: var(--nv-ink);
-  box-shadow: inset 3px 0 0 var(--nv-brand);
+.nv-nav-item[aria-current="page"] { background: var(--nv-frame-hover); color: var(--nv-frame-on); font-weight: 600; }
+/* In a sidebar the open page's entry is a part of the sheet: it runs into it at the side, with
+   the corners between them rounded. */
+@media (min-width: 52.01rem) {
+  .nv-sidebar { padding-inline-end: 0; }
+  .nv-sidebar :is(.nv-sidebar-head, .nv-nav-item, .nv-nav-group) { margin-inline-end: var(--gap); }
+  .nv-sidebar .nv-nav-item[aria-current="page"] {
+    position: relative;
+    overflow: visible;
+    margin-inline-end: 0;
+    padding-inline-end: calc(var(--px) + var(--gap));
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    background: var(--nv-canvas);
+    color: var(--nv-page-ink);
+  }
+  .nv-sidebar .nv-nav-item[aria-current="page"]::before,
+  .nv-sidebar .nv-nav-item[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    pointer-events: none;
+    --at: 0;
+    background: radial-gradient(circle at var(--at) 0, transparent calc(0.75rem - 0.5px), var(--nv-canvas) 0.75rem);
+  }
+  .nv-sidebar .nv-nav-item[aria-current="page"]::before { bottom: 100%; }
+  .nv-sidebar .nv-nav-item[aria-current="page"]::after { top: 100%; transform: scaleY(-1); }
+  [dir="rtl"] .nv-sidebar .nv-nav-item[aria-current="page"]::before,
+  [dir="rtl"] .nv-sidebar .nv-nav-item[aria-current="page"]::after { --at: 100%; }
 }
-[dir="rtl"] .nv-nav-item[aria-current="page"] { box-shadow: inset -3px 0 0 var(--nv-brand); }
 
 .nv-nav-icon { flex: none; width: calc(var(--fs) * 1.35); }
 
 @media (min-width: 52.01rem) {
   /* Collapsed: a rail of icons; names come back as tooltips (title). */
-  [data-sidebar="collapsed"] .nv-sidebar { padding-inline: calc(var(--gap) * 0.5); }
+  [data-sidebar="collapsed"] .nv-sidebar { padding-inline-start: calc(var(--gap) * 0.5); }
+  [data-sidebar="collapsed"] .nv-sidebar :is(.nv-sidebar-head, .nv-nav-item) { margin-inline-end: calc(var(--gap) * 0.5); }
+  [data-sidebar="collapsed"] .nv-sidebar .nv-nav-item[aria-current="page"] { margin-inline-end: 0; padding-inline-end: calc(var(--gap) * 0.5); }
   /* In the rail the labels leave the screen but stay for screen readers; a tooltip
      shows them on hover and focus. */
   [data-sidebar="collapsed"] .nv-nav-label {
@@ -352,10 +397,6 @@ img.nv-brand-mark { background: none; }
 
 .nv-nav-section,
 .nv-nav-items { display: grid; gap: 2px; }
-.nv-nav-group + .nv-nav-items { padding-inline-start: var(--nv-nav-indent); }
-@media (min-width: 52.01rem) {
-  [data-sidebar="collapsed"] .nv-nav-group + .nv-nav-items { padding-inline-start: 0; }
-}
 
 /* A group's header lines up with the items: same padding, gap and icon size. */
 .nv-nav-group {
@@ -365,10 +406,12 @@ img.nv-brand-mark { background: none; }
   min-height: calc(var(--h) * 0.9);
   margin-top: calc(var(--gap) * 0.75);
   padding: 0 var(--px);
-  color: var(--nv-muted);
-  font-size: var(--fs);
-  font-weight: 500;
+  color: var(--nv-frame-muted);
+  font-size: calc(var(--fs) * 0.86);
+  font-weight: 550;
 }
+/* A caption over its entries; the icon of a group shows in a menu on top. */
+.nv-nav-group > .nv-nav-icon { display: none; }
 summary.nv-nav-group {
   border-radius: var(--r);
   list-style: none;
@@ -394,6 +437,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   background: var(--nv-c-fg);
 }
 .nv-nav-item > .nv-badge-inside { margin-inline-start: auto; }
+:is(.nv-sidebar, .nv-top-nav-item) .nv-badge-inside { background: color-mix(in oklab, var(--nv-c-solid) 38%, var(--nv-frame-on)); }
 details[open] > .nv-nav-group > .nv-badge-inside,
 details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 @media (min-width: 52.01rem) {
@@ -402,11 +446,21 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 /* The main column fills the window, so on a short page the footer sits at its foot
    instead of halfway up the screen. */
-.nv-main { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
+.nv-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: calc(100dvh - 2 * var(--nv-sheet-gap));
+  margin: var(--nv-sheet-gap);
+  margin-inline-start: 0;
+  border-radius: var(--nv-sheet-radius);
+  background: var(--nv-canvas);
+}
+.nv-shell.is-bare .nv-main { margin-inline-start: var(--nv-sheet-gap); }
 
 .nv-topbar {
   position: sticky;
-  top: 0;
+  top: var(--nv-sheet-gap);
   z-index: 10;
   display: flex;
   align-items: center;
@@ -417,6 +471,19 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   /* Opaque, so what scrolls under the bar doesn't show through it. */
   background: var(--nv-canvas);
   border-bottom: 1px solid var(--nv-line);
+  border-radius: var(--nv-sheet-radius) var(--nv-sheet-radius) 0 0;
+}
+/* The frame above the sheet, and at its round corners, over what scrolls under them. */
+.nv-topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--nv-sheet-radius);
+  border-radius: var(--nv-sheet-radius) var(--nv-sheet-radius) 0 0;
+  /* Much wider than what shows of it, so its own corners stay out of sight. */
+  box-shadow: 0 0 0 4rem var(--nv-frame);
+  clip-path: inset(calc(var(--nv-sheet-gap) * -1) 0 0 0);
+  pointer-events: none;
 }
 
 .nv-topbar-start { flex: 1; min-width: 0; }
@@ -1427,9 +1494,29 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
   :root:not([data-script]) .nv-sidebar-toggle { display: none; }
 
   /* The menu in the top bar instead of a sidebar. */
-  [data-top-navigation] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
+  [data-top-navigation] .nv-shell { grid-template-columns: minmax(0, 1fr); }
   [data-top-navigation] .nv-sidebar,
   [data-top-navigation] .nv-sidebar-toggle { display: none; }
+  /* The bar is the frame then, and the page under it the sheet. */
+  [data-top-navigation] .nv-main { --sheet-side: var(--nv-sheet-gap); --sheet-pad: calc(var(--gap) * 2); }
+  [data-top-navigation] .nv-main { min-height: 100dvh; margin: 0; border-radius: 0; background: none; }
+  [data-top-navigation] .nv-topbar { top: 0; border: 0; border-radius: 0; background: var(--nv-frame); color: var(--nv-frame-ink); }
+  [data-top-navigation] .nv-topbar::before { content: none; }
+  [data-top-navigation] .nv-topbar-brand { --nv-ink: var(--nv-frame-on); color: var(--nv-frame-on); }
+  [data-top-navigation] .nv-topbar > .nv-btn { border-color: transparent; background: none; box-shadow: none; color: var(--nv-frame-ink); }
+  [data-top-navigation] .nv-topbar > .nv-btn:hover { background: var(--nv-frame-hover); color: var(--nv-frame-on); }
+  [data-top-navigation] .nv-find .nv-control { border-color: transparent; background: var(--nv-frame-hover); box-shadow: none; color: var(--nv-frame-on); }
+  [data-top-navigation] .nv-find :is(input, .nv-affix) { color: inherit; }
+  [data-top-navigation] .nv-find input::placeholder { color: var(--nv-frame-ink); }
+  [data-top-navigation] .nv-find-key { border-color: transparent; background: none; color: var(--nv-frame-ink); }
+  [data-top-navigation] .nv-content {
+    width: auto;
+    max-width: none;
+    margin: 0 var(--sheet-side) var(--sheet-side);
+    padding-inline: max(var(--sheet-pad), calc((100% - var(--nv-content)) / 2));
+    border-radius: var(--nv-sheet-radius);
+    background: var(--nv-canvas);
+  }
   .nv-top-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nv-space-2); }
   .nv-top-nav-item {
     display: inline-flex;
@@ -1440,14 +1527,15 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
     border: 0;
     border-radius: var(--r);
     background: none;
-    color: var(--nv-muted);
+    color: var(--nv-frame-ink);
     font: 500 var(--fs) var(--nv-font);
     text-decoration: none;
     cursor: pointer;
   }
-  .nv-top-nav-item:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
+  .nv-top-nav-item:hover { background: var(--nv-frame-hover); color: var(--nv-frame-on); }
   .nv-top-nav-item[aria-current="page"],
-  .nv-top-nav-item.is-active { background: var(--nv-primary-bg); color: var(--nv-primary-fg); }
+  .nv-top-nav-item.is-active { background: var(--nv-frame-hover); color: var(--nv-frame-on); }
+  .nv-top-nav-item .nv-nav-badge { padding-inline: 0; background: none; color: color-mix(in oklab, var(--nv-c-solid) 38%, var(--nv-frame-on)); font-weight: 650; }
 }
 
 /* ---- Components: buttons, links, badges, avatars, loading ------------------- */
@@ -3234,7 +3322,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   /* The drawer closes by the top bar's button, its scrim or Escape; it doesn't fold. */
   .nv-sidebar-head-toggle { display: none; }
   .nv-shell,
-  [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
+  [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); }
   .nv-sidebar {
     position: fixed;
     inset-block: 0;
@@ -3271,6 +3359,27 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
      content, so the page header's button lines up under the user's menu. */
   .nv-content { padding: var(--nv-edge); }
   .nv-topbar { padding-inline: var(--nv-edge); }
+  /* The top bar is the frame, and the page a sheet that comes up to it, as wide as the window. */
+  .nv-main { --sheet-side: 0px; --sheet-pad: var(--nv-edge); }
+  .nv-main { min-height: 100dvh; margin: 0; border-radius: 0; background: none; }
+  .nv-topbar { top: 0; border: 0; border-radius: 0; background: var(--nv-frame); color: var(--nv-frame-ink); }
+  .nv-topbar::before { content: none; }
+  .nv-topbar-brand { --nv-ink: var(--nv-frame-on); color: var(--nv-frame-on); }
+  .nv-topbar > .nv-btn { border-color: transparent; background: none; box-shadow: none; color: var(--nv-frame-ink); }
+  .nv-topbar > .nv-btn:hover { background: var(--nv-frame-hover); color: var(--nv-frame-on); }
+  .nv-find .nv-control { border-color: transparent; background: var(--nv-frame-hover); box-shadow: none; color: var(--nv-frame-on); }
+  .nv-find :is(input, .nv-affix) { color: inherit; }
+  .nv-find input::placeholder { color: var(--nv-frame-ink); }
+  .nv-find-key { border-color: transparent; background: none; color: var(--nv-frame-ink); }
+  .nv-content {
+    width: auto;
+    max-width: none;
+    margin: 0 var(--sheet-side) var(--sheet-side);
+    padding-inline: max(var(--sheet-pad), calc((100% - var(--nv-content)) / 2));
+    border-radius: var(--nv-sheet-radius);
+    background: var(--nv-canvas);
+  }
+  .nv-content { border-end-start-radius: 0; border-end-end-radius: 0; }
 }
 
 /* ---- The dashboard: figures, charts and the user's card ---------------- */

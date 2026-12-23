@@ -4,6 +4,8 @@ use laravel::{Application, model};
 use laravel::model::create;
 use navis::{NewUser, Panel};
 
+use navis::theme::Theme;
+
 use crate::user::User;
 
 pub fn configure() -> ApplicationBuilder {
@@ -21,4 +23,9 @@ pub fn configure() -> ApplicationBuilder {
                 .await
             }));
         })
+}
+
+/// The panel in a company's own colours, with a light menu.
+pub fn in_green() -> Panel<User> {
+    Panel::<User>::new().theme(Theme::new().primary("#1f7a4d").frame("#f3f6f8"))
 }

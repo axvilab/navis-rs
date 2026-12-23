@@ -461,6 +461,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "theme": {
             "choice": visitor.look.theme.as_str(),
             "css": settings.theme_css,
+            "light_frame": settings.light_frame,
             "stylesheets": settings.stylesheets,
             "switcher": settings.theme_switch,
         },
