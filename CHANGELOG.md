@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-23
+
 ### Added
 
 - `Theme::frame("#1c1917")` colours the frame around the page: the menu, at the side or on top, and the
@@ -17,6 +19,7 @@ All notable changes to Navis are written down here. The format follows
   without `Window::sticky_footer()`.
 - A list without columns of its own starts with `updated_at` hidden; the "Columns" button shows it. Naming the column shows it as before.
 - Dates, times and numbers in a list always show whole; long texts give up the room.
+- A list's search is narrower on a window up to 75rem wide, so a set filter leaves the filters' menu beside it.
 - A list with long texts opens and sorts faster: how wide its texts may be is worked out from the columns' widths, not tried a dozen times.
 - A list lies on the page's sheet without a card of its own. Its search and filters stand together at the
   start, and what is done with it, grouping, export and columns, at the end, with their names on a wide
@@ -39,6 +42,11 @@ All notable changes to Navis are written down here. The format follows
   goes on working, on a plain ground.
 - An application that keeps its own copy of `navis::resources._list` has view and edit as icons until it
   copies the template again; an action that was the only one beside them is in the menu there too.
+
+### Fixed
+
+- A link in the list of a form's errors, and `Shift+Tab`, no longer lead to a field hidden behind the top bar; a
+  link to a choice of several puts the focus in it.
 
 ## [0.12.0] - 2026-12-22
 
