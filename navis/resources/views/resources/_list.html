@@ -31,27 +31,9 @@
     {%- set related_tools = related is defined and related and (related.attach or related.create) %}
     {% if table.searchable or table.manager or table.filters or table.grouping or table.export_url or related_tools %}
     <div class="nv-table-header">
+      {#- What narrows the list, from where its rows start: the search, the filters set and the
+          menu of all of them. -#}
       <div class="nv-table-header-start">
-        {%- if table.filters %}
-        <div class="nv-filters" role="group" aria-label="{{ __("Filters") }}">
-          {%- for filter in table.filters if filter.active %}{% include "navis::partials.filter" %}{% endfor %}
-          {%- if table.clear_filters_url %}{{ nv.link(label=__("Clear"), href=table.clear_filters_url, color="gray", size="sm", attrs={"hx-get": table.clear_filters_url, "aria-label": __("Clear filters")}) }}{% endif %}
-        </div>
-        {%- endif %}
-      </div>
-      <div class="nv-table-header-end">
-        {%- if related_tools %}
-        {#- A related list's own buttons, before its search: "Attach", which opens a panel with
-            the records to link, then "Create …". -#}
-        <div class="nv-related-actions">
-        {%- if related.attach %}
-        {% include "navis::resources._attach" %}
-        {%- endif %}
-        {%- if related.create %}
-        {{ nv.button(label=related.create.label, href=related.create.url, icon="plus", variant="outlined", color="gray", refused=related.create.refused, attrs=related.create.attrs or {"hx-boost": "false"}) }}
-        {%- endif %}
-        </div>
-        {%- endif %}
         {%- if table.searchable %}
         {#- Enter sends the form, with the script or without; the box may also search by itself,
             as the user types or when it loses the focus. Every trigger is the form's, so Enter
@@ -62,13 +44,33 @@
           {{ nv.search_field(label=__("Search"), id=own_id ~ "search", value=table.search) }}
         </form>
         {%- endif %}
-        {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
-        {%- if table.filters or table.manager or table.grouping or table.export_url %}
-        <div class="nv-table-tools">
+        {%- if table.filters %}
+        <div class="nv-filters" role="group" aria-label="{{ __("Filters") }}">
+          {%- for filter in table.filters if filter.active %}{% include "navis::partials.filter" %}{% endfor %}
+          {%- if table.clear_filters_url %}{{ nv.link(label=__("Clear"), href=table.clear_filters_url, color="gray", size="sm", attrs={"hx-get": table.clear_filters_url, "aria-label": __("Clear filters")}) }}{% endif %}
+        </div>
+        {%- endif %}
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
+      </div>
+      {#- What is done with the list as it stands. The buttons keep together. -#}
+      <div class="nv-table-header-end">
+        {%- if related_tools %}
+        {#- A related list's own buttons: "Attach", which opens a panel with the records to link,
+            then "Create …". -#}
+        <div class="nv-related-actions">
+        {%- if related.attach %}
+        {% include "navis::resources._attach" %}
+        {%- endif %}
+        {%- if related.create %}
+        {{ nv.button(label=related.create.label, href=related.create.url, icon="plus", variant="outlined", color="gray", refused=related.create.refused, attrs=related.create.attrs or {"hx-boost": "false"}) }}
+        {%- endif %}
+        </div>
+        {%- endif %}
+        {%- if table.manager or table.grouping or table.export_url %}
+        <div class="nv-table-tools">
         {%- if table.grouping %}
         {#- What the rows may be gathered by: links, so it works without the script too. -#}
-        {% set grouping_trigger %}{{ nv.icon_button(label=__("Group rows"), icon="list-tree", variant="outlined", color="primary" if table.grouping.current else "gray", loading=false, summary=true) }}{% endset %}
+        {% set grouping_trigger %}{{ nv.button(label=__("Group rows"), icon="list-tree", variant="outlined", color="primary" if table.grouping.current else "gray", loading=false, summary=true, labeled_from="xl") }}{% endset %}
         {% call nv.dropdown(label=__("Group rows"), trigger=grouping_trigger, placement="bottom-end", width="13rem", max_height="70vh", id=own_id ~ "group-menu") %}
         {{- nv.dropdown_header(label=__("Group rows")) }}
         {%- call nv.dropdown_list() %}
@@ -81,10 +83,10 @@
         {%- if table.export_url %}
         {#- The table as it is shown, every page, as a CSV file; a plain link, so the browser
             downloads it. -#}
-        {{ nv.icon_button(label=__("Export as CSV"), icon="download", variant="outlined", loading=false, href=table.export_url, attrs={"hx-boost": "false", "download": ""}) }}
+        {{ nv.button(label=__("Export"), icon="download", variant="outlined", color="gray", loading=false, labeled_from="xl", href=table.export_url, attrs={"hx-boost": "false", "download": "", "title": __("Export as CSV")}) }}
         {%- endif %}
         {%- if table.manager %}
-        {% set manager_trigger %}{{ nv.icon_button(label=__("Columns"), icon_alias="table.columns", variant="outlined", loading=false, summary=true) }}{% endset %}
+        {% set manager_trigger %}{{ nv.button(label=__("Columns"), icon_alias="table.columns", variant="outlined", color="gray", loading=false, summary=true, labeled_from="xl") }}{% endset %}
         {% call nv.dropdown(label=__("Columns"), trigger=manager_trigger, placement="bottom-end", role="dialog", width="17rem" if table.manager.columns == 1 else ("30rem" if table.manager.columns == 2 else "42rem"), max_height="70vh", id=own_id ~ "columns-" ~ slug) %}{% include "navis::partials.column-manager" %}{% endcall %}
         {%- endif %}
         </div>

@@ -236,12 +236,12 @@ async fn the_edit_page_lists_the_records_related_to_it(connection: ConnectionCon
     assert!(posts.contains("href=\"/admin/posts/1/edit?via=authors%2F1%2Fposts\""));
     assert!(posts.contains("formaction=\"/admin/posts/actions/delete\""));
     assert!(posts.contains("name=\"back\" value=\"/admin/authors/1/edit\""));
-    // A new post is the author's. Its button is the list's own, in its toolbar before the
+    // A new post is the author's. Its button is the list's own, in its toolbar after the
     // search, outlined in grey like the toolbar's other buttons.
     page.assert_see("href=\"/admin/posts/create?via=authors%2F1%2Fposts&amp;back=%2Fadmin%2Fauthors%2F1%2Fedit\"");
     assert!(
         posts.contains("<div class=\"nv-related-actions\">")
-            && posts.find("posts/create?via=").unwrap_or(usize::MAX) < posts.find("role=\"search\"").unwrap_or(0),
+            && posts.find("role=\"search\"").unwrap_or(usize::MAX) < posts.find("posts/create?via=").unwrap_or(0),
         "{posts}"
     );
     assert!(

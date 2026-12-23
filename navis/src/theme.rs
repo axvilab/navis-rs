@@ -384,7 +384,7 @@ const fn hex_digit(digit: u8) -> Option<u8> {
 
 /// How much of the grey goes into each neutral shade, and into what: white or black.
 const GRAY_LIGHT: [(&str, (u8, &str)); 10] = [
-    ("canvas", (7, "white")),
+    ("canvas", (0, "white")),
     ("surface", (0, "white")),
     ("surface-2", (3, "white")),
     ("ink", (22, "black")),
@@ -600,7 +600,7 @@ mod tests {
             "--nv-font:\"Inter\",ui-sans-serif",
             "--nv-r-md:0.75rem;",
             "--nv-content:100%;",
-            "--nv-canvas:color-mix(in oklab,#71717a 7%,white);",
+            "--nv-canvas:white;",
             ":root[data-theme=\"dark\"]{",
         ] {
             assert!(css.contains(part), "{part} in {css}");

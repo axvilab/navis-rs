@@ -74,7 +74,7 @@ async fn the_toolbar_offers_the_table_as_it_is(connection: ConnectionConfig) -> 
         .await
         .assert_ok()
         .assert_see("href=\"/admin/products/export?search=product&amp;status=draft&amp;sort=-name\"")
-        .assert_see("aria-label=\"Export as CSV\"");
+        .assert_see_in_order(&["title=\"Export as CSV\"", "<span class=\"nv-btn-label\">Export</span>"]);
     app.get("/admin/users")
         .acting_as(&admin)
         .await

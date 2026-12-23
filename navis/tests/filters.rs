@@ -205,8 +205,8 @@ async fn the_filter_menus_open_without_the_script() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\" id=\"nv-filter-menu\">")
-        .assert_see("<summary class=\"nv-btn is-square nv-dd-trigger\" data-variant=\"outlined\" data-color=\"gray\" aria-label=\"Filters\" data-dropdown-trigger")
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\" id=\"nv-filter-menu\">")
+        .assert_see("<summary class=\"nv-btn nv-dd-trigger\" data-variant=\"outlined\" data-color=\"gray\" data-dropdown-trigger aria-label=\"Filters\"")
         .assert_see_in_order(&[
             "<details class=\"nv-filter-entry\" data-filter-entry=\"status\">",
             "<summary class=\"nv-filter-item\" data-filter-open=\"status\">",

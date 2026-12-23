@@ -13,6 +13,11 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
+- A list lies on the page's sheet without a card of its own. Its search and filters stand together at the
+  start, and what is done with it, grouping, export and columns, at the end, with their names on a wide
+  window. The table's head has no band, and a set filter, the count of filters and the open page are
+  neutral, so the panel's colour is left for the main button. The page's ground is white, in a panel with
+  `Theme::neutral` too.
 - The page is a sheet with round corners in a dark frame that holds the menu, and the open page's entry
   runs into the sheet. A menu's group is a caption over its entries, without its icon in the sidebar.
   The frame is a dark shade of `Theme::primary` when that is set, and `Theme::new().frame("#ffffff")`

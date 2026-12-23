@@ -27,7 +27,7 @@
   /* A darker shade for surfaces under white text: buttons, badges. */
   --nv-brand-ink: color-mix(in oklab, var(--nv-brand) 84%, black);
 
-  --nv-canvas: #f3f6f8;
+  --nv-canvas: #ffffff;
   --nv-surface: #ffffff;
   --nv-surface-2: #f8fafb;
   --nv-ink: #15232d;
@@ -43,7 +43,7 @@
   --nv-brand-soft: color-mix(in oklab, var(--nv-brand) 12%, transparent);
   /* Focus is neutral: in the coral brand colour a focused field would read as one in error. */
   --nv-focus: color-mix(in oklab, var(--nv-ink) 45%, transparent);
-  --nv-shadow: 0 1px 2px rgb(21 35 45 / 0.06), 0 2px 8px rgb(21 35 45 / 0.05);
+  --nv-shadow: 0 1px 2px rgb(21 35 45 / 0.04);
   /* What floats over the page: menus and lists, dialogs and drawers, and the dimming under a
      dialog. */
   --nv-float-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
@@ -96,7 +96,7 @@
 }
 
 :root[data-theme="dark"] {
-  --nv-canvas: #0f1b23;
+  --nv-canvas: #111e27;
   --nv-surface: #16252f;
   --nv-surface-2: #1b2c37;
   --nv-ink: #e4ecf1;
@@ -800,8 +800,8 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 .nv-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 
-/* The table's header: actions on the start side, search and the column and filter
-   buttons on the end side, as one bar inside the card. */
+/* The table's header: at the start what narrows the list, the search and the filters, and at
+   the end what is done with it. */
 
 .nv-table-header {
   display: flex;
@@ -813,8 +813,17 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   padding: calc(var(--px) * 0.7) var(--px);
   border-bottom: 1px solid var(--nv-line);
 }
-.nv-table-header-start { flex: 1 1 20rem; min-width: 0; }
-.nv-table-header-start:empty { display: none; }
+.nv-table-header-start { display: flex; flex: 1 1 20rem; flex-wrap: wrap; align-items: center; gap: calc(var(--gap) * 0.75); min-width: 0; }
+.nv-table-header :is(.nv-table-header-start, .nv-table-header-end, .nv-filters):not(:has(*)) { display: none; }
+.nv-table-header-start > .nv-search-form { flex: 0 1 17rem; min-width: 10rem; }
+/* On a narrow window the search shares its row with every button, which are icons there, and the
+   filters set go under them. */
+@media (max-width: 48rem) {
+  .nv-table-header { gap: calc(var(--gap) * 0.75); }
+  .nv-table-header-start { display: contents; }
+  .nv-table-header-start > .nv-search-form { flex: 1 1 8rem; min-width: 8rem; }
+  .nv-table-header-start > .nv-filters { order: 1; flex: 1 1 100%; }
+}
 
 /* The tabs over a list: links along the top of its card, whose words start where the rows' do. */
 .nv-list-tabs { padding-inline: calc(var(--px) * 0.15); }
@@ -850,12 +859,12 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 .nv-filter-chip:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
 .nv-filter-chip-icon { width: calc(var(--fs) * 0.95); height: calc(var(--fs) * 0.95); flex: none; }
 .nv-filter.is-active .nv-filter-chip {
-  border: 1px solid color-mix(in oklab, var(--nv-brand) 35%, transparent);
+  border: 1px solid var(--nv-line-strong);
   border-inline-end: 0;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
   padding-inline-end: var(--nv-space-4);
-  background: var(--nv-brand-soft);
+  background: var(--nv-surface-2);
   color: var(--nv-ink);
 }
 .nv-filter.is-active .nv-filter-label { color: var(--nv-muted); }
@@ -898,11 +907,11 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   display: inline-grid;
   place-items: center;
   padding: 0 var(--nv-space-4) 0 var(--nv-space-3);
-  border: 1px solid color-mix(in oklab, var(--nv-brand) 35%, transparent);
+  border: 1px solid var(--nv-line-strong);
   border-inline-start: 0;
   border-start-end-radius: 999px;
   border-end-end-radius: 999px;
-  background: var(--nv-brand-soft);
+  background: var(--nv-surface-2);
   color: var(--nv-muted);
 }
 .nv-filter-clear:hover { color: var(--nv-brand-ink); }
@@ -980,19 +989,8 @@ summary.nv-filter-item::marker { content: ""; }
   justify-content: flex-end;
   gap: calc(var(--gap) * 0.75);
 }
-/* On a narrow window the search box gives up its width, so the buttons beside it stay in. */
-.nv-table-header-end > form { min-width: 0; }
-/* The search keeps a usable width: on a narrow window it takes a row of its own above the
-   buttons rather than shrinking. */
 .nv-table-header-end { flex-wrap: wrap; }
-.nv-table-header-end > .nv-search-form { flex: 1 1 12rem; }
 .nv-table-tools { display: flex; flex: none; align-items: center; gap: calc(var(--gap) * 0.75); margin-inline-start: auto; }
-/* With no filter set, the chips' place takes no room; on a narrow window the search fills the
-   row beside the buttons. */
-.nv-table-header-start:not(:has(.nv-filters > *)) { display: none; }
-@media (max-width: 48rem) {
-  .nv-table-header-end { flex: 1 1 100%; }
-}
 
 .nv-table-card {
   border: 1px solid var(--nv-line);
@@ -1001,6 +999,11 @@ summary.nv-filter-item::marker { content: ""; }
   box-shadow: var(--nv-shadow);
 }
 
+/* The list a page is about needs no card: it lies on the page's own sheet. */
+#nv-list > .nv-table-card { --nv-surface: var(--nv-canvas); border: 0; border-radius: 0; background: none; box-shadow: none; }
+#nv-list > .nv-table-card > .nv-table-header { padding: 0 0 var(--gap); border-bottom: 0; }
+#nv-list > .nv-table-card > .nv-list-tabs { margin-bottom: var(--gap); padding-inline: 0; }
+#nv-list > .nv-table-card > .nv-pagination { padding-inline: 0; }
 /* The card does not clip, so menus can spill out of it; its parts keep the corners. */
 .nv-table-scroll { overflow-x: auto; }
 .nv-table-card > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
@@ -1019,10 +1022,10 @@ summary.nv-filter-item::marker { content: ""; }
   white-space: nowrap;
 }
 .nv-table th {
-  background: var(--nv-surface-2);
+  background: var(--nv-surface);
   color: var(--nv-muted);
   font-size: calc(var(--fs) * 0.92);
-  font-weight: 600;
+  font-weight: 500;
 }
 /* A heading stays on one line, its sort mark beside it: a heading broken over two lines left
    the mark floating; a long one widens its column, and the table scrolls. */
@@ -1078,21 +1081,19 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-table [data-hidden-default]:not([data-shown]),
 .nv-table [data-user-hidden] { display: none; }
 .nv-table th[data-wrap] { white-space: normal; }
-.nv-group-row > * { border-bottom: 1px solid var(--nv-line); background: var(--nv-surface-2); }
-.nv-group-row th { position: relative; color: var(--nv-ink); border-inline: 1px solid var(--nv-line); }
+.nv-table .nv-group-row > * { padding-bottom: var(--nv-space-2); border-bottom: 0; }
+.nv-group-row th { position: relative; }
 /* A plain line under the group's name, exactly as wide as the columns it covers, in the
    lines' colour so it isn't taken for a tab. It stays inside its cell, so the row actions'
    column covers it when the table scrolls under that column. */
 .nv-group-row th::after {
   content: "";
   position: absolute;
-  inset-inline: 0;
-  bottom: -1px;
-  height: 2px;
+  inset-inline: var(--px);
+  bottom: 0;
+  height: 1px;
   background: var(--nv-line-strong);
 }
-.nv-group-row th:first-child { border-inline-start: 0; }
-.nv-group-row th:last-child { border-inline-end: 0; }
 .nv-group-row [data-empty] { display: none; }
 /* While a group's first columns are scrolled out of sight, its name keeps to the visible
    start of the table, as long as any of its columns is in view. */
@@ -1325,7 +1326,7 @@ summary.nv-filter-item::marker { content: ""; }
   text-decoration: none;
 }
 a.nv-page:hover { background: var(--nv-surface-2); }
-.nv-page.is-current { background: var(--nv-brand-ink); color: var(--nv-on-brand); }
+.nv-page.is-current { background: color-mix(in oklab, var(--nv-ink) 8%, transparent); font-weight: 650; }
 .nv-page.is-gap { color: var(--nv-muted); }
 
 /* While HTMX loads a new page of the list. */
@@ -3823,7 +3824,7 @@ summary.nv-row-action::marker { content: ""; }
 .nv-bulk .nv-choice { align-items: center; }
 .nv-bulk-limit { color: var(--nv-muted); }
 .nv-bulk-actions { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); }
-tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
+tr:has([data-select-row]:checked) > td { background: color-mix(in oklab, var(--nv-ink) 5%, transparent); }
 /* A row's box no bulk action takes: it says why as a button does. */
 .nv-checkbox[data-refused] { border-style: dashed; cursor: not-allowed; }
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
@@ -3834,18 +3835,16 @@ tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--n
 .nv-table [data-trailing] { position: sticky; inset-inline-end: 0; z-index: 1; background-color: var(--nv-surface); }
 /* A row's open menu stays above the rows under it. */
 .nv-table [data-trailing]:has([data-dropdown][open]) { z-index: 2; }
-.nv-table th[data-trailing],
-.nv-group-row > [data-trailing] { background-color: var(--nv-surface-2); }
 .nv-table tbody tr:hover > td[data-trailing] {
   background: linear-gradient(color-mix(in oklab, var(--nv-surface-2) 70%, transparent), color-mix(in oklab, var(--nv-surface-2) 70%, transparent)) var(--nv-surface);
 }
 tr:has([data-select-row]:checked) > td[data-trailing] {
-  background: linear-gradient(color-mix(in oklch, var(--nv-brand) 7%, transparent), color-mix(in oklch, var(--nv-brand) 7%, transparent)) var(--nv-surface);
+  background: linear-gradient(color-mix(in oklab, var(--nv-ink) 5%, transparent), color-mix(in oklab, var(--nv-ink) 5%, transparent)) var(--nv-surface);
 }
 /* A selected row under the pointer keeps its tint, a shade deeper. */
-.nv-table tbody tr:has([data-select-row]:checked):hover > td { background: color-mix(in oklch, var(--nv-brand) 11%, transparent); }
+.nv-table tbody tr:has([data-select-row]:checked):hover > td { background: color-mix(in oklab, var(--nv-ink) 8%, transparent); }
 .nv-table tbody tr:has([data-select-row]:checked):hover > td[data-trailing] {
-  background: linear-gradient(color-mix(in oklch, var(--nv-brand) 11%, transparent), color-mix(in oklch, var(--nv-brand) 11%, transparent)) var(--nv-surface);
+  background: linear-gradient(color-mix(in oklab, var(--nv-ink) 8%, transparent), color-mix(in oklab, var(--nv-ink) 8%, transparent)) var(--nv-surface);
 }
 /* While more of the table waits under the column, a soft shade at its start edge shows that
    the columns under it go on; with the table scrolled to its end the column sits beside the
@@ -3868,7 +3867,6 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   transition: opacity 0.15s;
 }
 .nv-table-scroll { --nv-trailing-shade: rgb(16 24 40 / 0.16); --nv-trailing-fade: var(--nv-surface); }
-.nv-table th[data-trailing] { --nv-trailing-fade: var(--nv-surface-2); }
 [data-theme="dark"] .nv-table-scroll { --nv-trailing-shade: rgb(0 0 0 / 0.45); }
 [dir="rtl"] .nv-table [data-trailing]::before {
   background:
@@ -3911,8 +3909,8 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   /* The card is tinted as one piece, its gaps too, so its cells have no background. */
   .nv-table tbody tr[data-key] > td { background: none !important; }
   .nv-table tbody tr[data-key]:hover { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
-  .nv-table tbody tr[data-key]:has([data-select-row]:checked) { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
-  .nv-table tbody tr[data-key]:has([data-select-row]:checked):hover { background: color-mix(in oklch, var(--nv-brand) 11%, transparent); }
+  .nv-table tbody tr[data-key]:has([data-select-row]:checked) { background: color-mix(in oklab, var(--nv-ink) 5%, transparent); }
+  .nv-table tbody tr[data-key]:has([data-select-row]:checked):hover { background: color-mix(in oklab, var(--nv-ink) 8%, transparent); }
   .nv-table tbody td { display: block; padding: var(--nv-space-1) 0; border: 0; white-space: normal; }
   /* The box keeps its touch size beside the title and the first value. */
   .nv-table tbody td.nv-select-cell { grid-column: 1; grid-row: 1 / 3; align-self: start; padding: 0; }
