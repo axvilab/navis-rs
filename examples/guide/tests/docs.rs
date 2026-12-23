@@ -10,11 +10,14 @@ const SOURCES: &str = concat!(
     include_str!("../src/choices.rs"),
     include_str!("../src/kits.rs"),
     include_str!("../src/shipments.rs"),
+    include_str!("../src/start/app.rs"),
+    include_str!("../src/start/enter.rs"),
     include_str!("../src/start/generated.rs"),
     include_str!("../src/start/overview.rs"),
     include_str!("../src/start/supplier.rs"),
     include_str!("../src/user.rs"),
     include_str!("../src/values.rs"),
+    include_str!("../database/migrations/2026_12_17_000003_create_suppliers_table.rs"),
 );
 
 #[test]
