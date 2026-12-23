@@ -44,20 +44,37 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
 
 ```toml
 [dependencies]
-navis = { version = "0.12", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.12", features = ["postgres"] } # or "mysql", "sqlite"
 ```
 
-Add the panel in `src/app.rs` and say who may enter it:
+Say who may enter, in `src/models/user.rs`:
 
 ```rust
-providers.add(navis::Panel::<User>::new().brand("Harbor Supplies"));
+use navis::PanelUser;
 
-impl navis::PanelUser for User {
+impl PanelUser for User {
     fn name(&self) -> String { self.name.clone() }
     fn email(&self) -> String { self.email.clone() }
-    fn can_access_panel(&self) -> bool { self.is_admin }
+    fn can_access_panel(&self) -> bool { self.email.ends_with("@example.com") }
 }
 ```
+
+Add the panel in `src/app.rs`, after `.with_auth(..)`:
+
+```rust
+use laravel::model::create;
+use navis::{NewUser, Panel};
+```
+
+```rust
+.with_providers(|providers| {
+    providers.add(Panel::<User>::new().make_user(async |new: NewUser| {
+        create!(User { name: new.name, email: new.email, password: new.password }).await
+    }));
+})
+```
+
+Then `laravel migrate`, and `laravel navis:user` makes the first user. The panel is at `/admin`.
 
 Describe a model. With nothing else, Navis builds its table and form from the model and writes
 through your `#[laravel::input]` struct, so your validation rules apply. `laravel navis:resource Post`
@@ -103,7 +120,7 @@ impl Resource for Posts {
 }
 ```
 
-The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.5.
+Navis needs Rust 1.99 and Laravel Rust 0.5.
 
 ## What it does
 

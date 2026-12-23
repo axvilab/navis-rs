@@ -14,6 +14,10 @@ Here it is the suppliers of a shop.
 An ordinary model with its table, as anywhere in Laravel Rust. Nothing in it is about the panel:
 
 ```rust
+use laravel::model::model;
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+
 #[model]
 pub struct Supplier {
     pub id: i64,
@@ -27,11 +31,24 @@ pub struct Supplier {
 }
 ```
 
+Its table, in the migration that `laravel make:migration create_suppliers_table` begins:
+
+```rust
+table.id();
+table.string("name");
+table.string("email").nullable();
+table.big_integer("credit_limit_cents");
+table.date("partner_since").nullable();
+table.boolean("is_active");
+table.timestamps();
+```
+
 ## Write the resource
 
 Run the migrations first, as the command reads the table:
 
 ```shell
+laravel migrate
 laravel navis:resource Supplier
 ```
 
