@@ -464,9 +464,6 @@ NavisParts.push(function tables(nv) {
   // that fits; when nothing fits, the table scrolls, its title capped at a generous width.
   // A phone's cards keep their own.
   var phone = window.matchMedia("(max-width: 39.99rem)");
-  function fits(scroll) {
-    return scroll.scrollWidth <= scroll.clientWidth + 1;
-  }
   function titleCells(table) {
     var heads = table.querySelectorAll("thead th[data-col]:not([data-shrink])");
     for (var i = 0; i < heads.length; i++) {
@@ -482,16 +479,47 @@ NavisParts.push(function tables(nv) {
       else cell.style.removeProperty("--nv-cell-cap");
     });
   }
-  // Sets the widest cap, from `least` up, that still lets the table fit.
-  function capWidest(scroll, least, set) {
-    var most = scroll.clientWidth;
-    for (var step = 0; step < 8; step++) {
-      var middle = (least + most) / 2;
-      set(middle + "px");
-      if (fits(scroll)) least = middle;
-      else most = middle;
+  // The width of each column at its narrowest, with the caps set now.
+  function columnWidths(table) {
+    table.style.width = "min-content";
+    var widths = { all: table.offsetWidth, each: [] };
+    table.querySelectorAll("thead th[data-col]").forEach(function (head) { widths.each.push(head.offsetWidth); });
+    table.style.removeProperty("width");
+    return widths;
+  }
+  // How much wider a cap may be: each column grows with it until its text shows whole.
+  function growth(spare, wants) {
+    wants = wants.filter(function (want) { return want > 0; }).sort(function (a, b) { return a - b; });
+    var by = 0;
+    for (var i = 0; i < wants.length; i++) {
+      var share = spare / (wants.length - i);
+      if (wants[i] - by >= share) return by + share;
+      spare -= wants[i] - by;
+      by = wants[i];
     }
-    set(Math.floor(least) + "px");
+    return by;
+  }
+  // Sets the widest cap, from `least` up, that still lets the table fit. `whole` are the columns
+  // with their texts whole, `now` with the least cap. It's worked out, not tried: each try makes
+  // the browser lay the whole table out again. A column its heading holds wide grows later than
+  // reckoned, so what is left is shared out once more.
+  function capWidest(scroll, table, least, whole, now, set) {
+    var most = Infinity;
+    for (var round = 0; round < 5; round++) {
+      var wants = whole.each.map(function (width, i) { return width - now.each[i]; });
+      var by = Math.min(most, Math.floor(growth(scroll.clientWidth - now.all, wants)));
+      if (by < 4) break;
+      set(least + by + "px");
+      var next = columnWidths(table);
+      if (next.all > scroll.clientWidth) {
+        // A cell with two texts grows by both.
+        most = Math.floor(by / 2);
+        continue;
+      }
+      least += by;
+      now = next;
+    }
+    set(least + "px");
   }
   function fitText(scroll) {
     var table = scroll.querySelector(".nv-table");
@@ -501,23 +529,26 @@ NavisParts.push(function tables(nv) {
     capTitle(title, null);
     if (phone.matches) return;
     table.style.setProperty("--nv-cell-cap", "none");
-    if (fits(scroll)) return;
+    var whole = columnWidths(table);
+    if (whole.all <= scroll.clientWidth) return;
     capTitle(title, "none");
     var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 6;
     table.style.setProperty("--nv-cell-cap", least + "px");
-    if (!fits(scroll)) {
-      // The title gives up room too, as little as it must, before columns go under the row
-      // actions.
-      capTitle(title, least + "px");
-      if (!fits(scroll)) {
-        table.style.removeProperty("--nv-cell-cap");
-        capTitle(title, "22rem");
-        return;
-      }
-      capWidest(scroll, least, function (cap) { capTitle(title, cap); });
+    var now = columnWidths(table);
+    if (now.all <= scroll.clientWidth) {
+      capWidest(scroll, table, least, whole, now, function (cap) { table.style.setProperty("--nv-cell-cap", cap); });
       return;
     }
-    capWidest(scroll, least, function (cap) { table.style.setProperty("--nv-cell-cap", cap); });
+    // The title gives up room too, as little as it must, before columns go under the row actions.
+    whole = now;
+    capTitle(title, least + "px");
+    now = columnWidths(table);
+    if (now.all <= scroll.clientWidth) {
+      capWidest(scroll, table, least, whole, now, function (cap) { capTitle(title, cap); });
+      return;
+    }
+    table.style.removeProperty("--nv-cell-cap");
+    capTitle(title, "22rem");
   }
   // An opened list keeps to its column's width and wraps, so the other columns stay put.
   document.addEventListener("click", function (event) {
