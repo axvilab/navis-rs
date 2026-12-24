@@ -77,7 +77,7 @@ pub(crate) async fn list<U: PanelUser>(
         });
     }
     if resource.imports() && may_create.allowed() {
-        data["import_url"] = Value::from(format!("{}/import", data["list_url"].as_str().unwrap_or_default()));
+        data["import_url"] = Value::from(format!("{}/_import", data["list_url"].as_str().unwrap_or_default()));
     }
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.

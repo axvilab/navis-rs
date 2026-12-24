@@ -64,13 +64,13 @@ pub(super) fn page_of<U: PanelUser>(state: &State, visit: &Visit<U>, resource: &
     let mut data = shell::context(&state.0, &visit.visitor(), &page);
     data["breadcrumbs"] = serde_json::json!([{ "label": plural, "url": list_url }, { "label": title, "url": null }]);
     data["back"] = serde_json::json!({ "label": plural, "url": list_url });
-    data["import_url"] = Value::from(format!("{list_url}/import"));
+    data["import_url"] = Value::from(format!("{list_url}/_import"));
     data["list_url"] = Value::from(list_url);
     data["problem"] = Value::Null;
     data
 }
 
-/// `GET {panel}/{resource}/import`: takes the file.
+/// `GET {panel}/{resource}/_import`: takes the file.
 pub(crate) async fn import_file<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -113,7 +113,7 @@ fn file_page<U: PanelUser>(
     }
 }
 
-/// `GET {panel}/{resource}/import/example`: a file with the form's fields as its headings.
+/// `GET {panel}/{resource}/_import/example`: a file with the form's fields as its headings.
 pub(crate) async fn import_example<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -144,7 +144,7 @@ pub(crate) struct FileSent {
     file: Option<UploadedFile>,
 }
 
-/// `POST {panel}/{resource}/import`: keeps the file and goes on to its columns.
+/// `POST {panel}/{resource}/_import`: keeps the file and goes on to its columns.
 pub(crate) async fn import_upload<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -184,7 +184,7 @@ pub(crate) async fn import_upload<U: PanelUser>(
         dates: None,
     };
     let id = import::keep(bytes, &waiting).await?;
-    Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}"))).into_response())
+    Ok(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}"))).into_response())
 }
 
 /// Why a file can't be read, in the user's language.
@@ -204,7 +204,7 @@ fn said(state: &State, lang: &str, why: &Unreadable) -> String {
     }
 }
 
-/// `GET {panel}/{resource}/import/{id}`: which column of the file goes to which field.
+/// `GET {panel}/{resource}/_import/{id}`: which column of the file goes to which field.
 pub(crate) async fn import_columns<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -253,7 +253,7 @@ pub(crate) struct ColumnsSent {
     next: Option<String>,
 }
 
-/// `POST {panel}/{resource}/import/{id}`: keeps what was chosen, and shows the page as it is now.
+/// `POST {panel}/{resource}/_import/{id}`: keeps what was chosen, and shows the page as it is now.
 pub(crate) async fn import_choose<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -302,7 +302,7 @@ pub(crate) async fn import_choose<U: PanelUser>(
     import::save(&id, &waiting).await?;
     let next = sent.next.is_some();
     if next && sheet.as_ref().is_ok_and(|sheet| complete(&waiting, &fields, sheet)) {
-        return Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}/check"))).into_response());
+        return Ok(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}/check"))).into_response());
     }
     Ok(columns_page(
         &state,

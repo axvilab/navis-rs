@@ -44,7 +44,8 @@ pub(crate) enum Unreadable {
 }
 
 /// The encoding `bytes` are most likely in: what their byte order mark says, else UTF-8 when they
-/// are valid in it, else the one Windows programs write in the language `lang`.
+/// are valid in it, else the one Windows programs write: in Cyrillic when they look so, or in the
+/// language `lang`.
 pub(crate) fn guess_encoding(bytes: &[u8], lang: &str) -> &'static str {
     if let Some((encoding, _)) = Encoding::for_bom(bytes) {
         return encoding.name();
@@ -53,13 +54,24 @@ pub(crate) fn guess_encoding(bytes: &[u8], lang: &str) -> &'static str {
         return "UTF-8";
     }
     match lang {
+        "ja" => "Shift_JIS",
+        "zh_CN" => "GBK",
+        _ if looks_cyrillic(bytes) => "windows-1251",
         "uk" => "windows-1251",
         "pl" => "windows-1250",
         "tr" => "windows-1254",
-        "ja" => "Shift_JIS",
-        "zh_CN" => "GBK",
         _ => "windows-1252",
     }
+}
+
+/// Whether most letters beyond ASCII stand three or more together: Cyrillic words are made of them,
+/// while other languages of Europe have one here and there, or two as in `Größe`.
+fn looks_cyrillic(bytes: &[u8]) -> bool {
+    let runs = bytes.split(|byte| *byte < 0xC0).map(<[u8]>::len);
+    let (all, long) = runs.fold((0, 0), |(all, long), run| {
+        (all + run, if run > 2 { long + run } else { long })
+    });
+    long * 2 > all
 }
 
 /// The text of `bytes` in `encoding`, without a byte order mark.
@@ -166,6 +178,24 @@ mod tests {
         assert_eq!(sheet.headings, ["Назва", "Ціна"]);
         assert_eq!(sheet.rows[0].cells, ["Якір", "12,50"]);
         assert_eq!(sheet.rows[0].line, 2);
+    }
+
+    #[test]
+    fn cyrillic_is_known_in_any_language_and_other_words_aren_t_it() {
+        let (cyrillic, ..) = encoding_rs::WINDOWS_1251.encode("SKU;Назва\nR-1;Якірний ланцюг 8 мм\n");
+        for lang in ["en", "de", "uk", "pl"] {
+            assert_eq!(guess_encoding(&cyrillic, lang), "windows-1251");
+        }
+        for text in [
+            "Größe;Übergröße\nMüller;Straße",
+            "Été;Créée\nnaïve;Noël",
+            "Año;Descripción\nniño;corazón",
+        ] {
+            let (bytes, ..) = encoding_rs::WINDOWS_1252.encode(text);
+            assert_eq!(guess_encoding(&bytes, "en"), "windows-1252", "{text}");
+        }
+        let (polish, ..) = encoding_rs::WINDOWS_1250.encode("Nazwa\nŻółta łódź;Gęś");
+        assert_eq!(guess_encoding(&polish, "pl"), "windows-1250");
     }
 
     #[test]

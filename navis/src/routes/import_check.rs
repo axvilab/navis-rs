@@ -59,17 +59,17 @@ pub(super) async fn ready<'a, U: PanelUser>(
             waiting,
             sheet,
         }),
-        _ => Err(Redirect::to(state.0.url(&format!("/{slug}/import/{id}"))).into_response()),
+        _ => Err(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}"))).into_response()),
     })
 }
 
 /// Where a file is whose rows are being written, or were: they aren't written again.
 pub(super) async fn begun(state: &State, (slug, id): (&str, &str)) -> laravel::Result<Option<Response>> {
-    let page = || Redirect::to(state.0.url(&format!("/{slug}/import/{id}/write"))).into_response();
+    let page = || Redirect::to(state.0.url(&format!("/{slug}/_import/{id}/write"))).into_response();
     Ok(import::written(id).await?.map(|_| page()))
 }
 
-/// `GET {panel}/{resource}/import/{id}/check`: how far the check has come, and what is wrong.
+/// `GET {panel}/{resource}/_import/{id}/check`: how far the check has come, and what is wrong.
 pub(crate) async fn import_checked<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -92,7 +92,7 @@ pub(crate) async fn import_checked<U: PanelUser>(
     Ok(check_page(&state, &visit, &ready, &id, &checked))
 }
 
-/// `POST {panel}/{resource}/import/{id}/check`: checks the next rows.
+/// `POST {panel}/{resource}/_import/{id}/check`: checks the next rows.
 pub(crate) async fn import_check<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,

@@ -1469,18 +1469,18 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             route.post("/fields/{field}/{action}", routes::new_field_action::<U>);
                             route.post("/{key}/fields/{field}/{action}", routes::record_field_action::<U>);
                             route.get("/create", routes::create::<U>);
-                            route.get("/import", routes::import_file::<U>);
+                            route.get("/_import", routes::import_file::<U>);
                             route
-                                .post("/import", routes::import_upload::<U>)
+                                .post("/_import", routes::import_upload::<U>)
                                 .middleware(LimitUploads::megabytes(crate::import::file::MOST_MEGABYTES));
-                            route.get("/import/example", routes::import_example::<U>);
-                            route.get("/import/{id}", routes::import_columns::<U>);
-                            route.post("/import/{id}", routes::import_choose::<U>);
-                            route.get("/import/{id}/check", routes::import_checked::<U>);
-                            route.post("/import/{id}/check", routes::import_check::<U>);
-                            route.get("/import/{id}/write", routes::import_written::<U>);
-                            route.post("/import/{id}/write", routes::import_write::<U>);
-                            route.get("/import/{id}/unsaved", routes::import_unsaved::<U>);
+                            route.get("/_import/example", routes::import_example::<U>);
+                            route.get("/_import/{id}", routes::import_columns::<U>);
+                            route.post("/_import/{id}", routes::import_choose::<U>);
+                            route.get("/_import/{id}/check", routes::import_checked::<U>);
+                            route.post("/_import/{id}/check", routes::import_check::<U>);
+                            route.get("/_import/{id}/write", routes::import_written::<U>);
+                            route.post("/_import/{id}/write", routes::import_write::<U>);
+                            route.get("/_import/{id}/unsaved", routes::import_unsaved::<U>);
                             route.get("/export", routes::export::<U>);
                             route.post("/export", routes::export_selected::<U>);
                             let form = route.post("/", routes::store::<U>);
