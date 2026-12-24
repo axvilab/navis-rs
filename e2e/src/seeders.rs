@@ -2,6 +2,7 @@ use laravel::db::seeder;
 use laravel::model::create;
 use laravel::time::civil::date;
 
+use crate::cargo::Town;
 use crate::fields::{Harbor, Kind};
 use crate::rows::Entry;
 use crate::trips::{Boat, Engine, Trip};
@@ -27,6 +28,12 @@ pub async fn everything() -> laravel::Result<()> {
             boat: Boat::Canoe,
             engine: Engine::Paddle,
             is_long: false
+        })
+        .await?;
+    }
+    for at in 1..=120 {
+        create!(Town {
+            name: format!("Town {at:03}")
         })
         .await?;
     }
