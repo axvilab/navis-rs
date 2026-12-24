@@ -9,14 +9,17 @@
   <ul class="nv-views-list">
     <li><a class="nv-dd-item" href="{{ list_url }}?page=1" hx-boost="false"{% if not open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ __("Everything") }}</span></a></li>
     {%- for view in views.all %}
-    <li><a class="nv-dd-item" href="{{ view.url }}" hx-boost="false"{% if view.open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ view.name }}</span></a></li>
+    <li><a class="nv-dd-item" href="{{ view.url }}" hx-boost="false"{% if view.open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ view.name }}</span>{% if view.first %}<span class="nv-views-first">{{ __("Opens first") }}</span>{% endif %}</a></li>
     {%- endfor %}
   </ul>
-  {%- if open and open.changed %}
+  {%- if open %}
   <form class="nv-views-form" method="post" action="{{ open.url }}" hx-boost="false">
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
     <input type="hidden" name="_list" value="{{ table.here_url }}">
+    {%- if open.changed %}
     {{ nv.button(label=__("Save the changes"), type="submit", size="sm", attrs={"name": "_do", "value": "save"}) }}
+    {%- endif %}
+    {{ nv.button(label=__("Don't open the list with this view") if open.first else __("Open the list with this view"), type="submit", size="sm", variant="outlined", color="gray", attrs={"name": "_do", "value": "open_without" if open.first else "open_with"}) }}
   </form>
   {%- endif %}
   <form class="nv-views-form" data-new-view method="post" action="{{ views.url }}" hx-boost="false">

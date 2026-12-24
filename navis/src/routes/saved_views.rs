@@ -13,28 +13,75 @@ fn columns_now(request: &Request, slug: &str) -> Choices {
     Choices::parse(request.cookie(&columns::cookie_name(slug)).as_deref())
 }
 
-/// What the list's page draws of its views, for a list shown at the address `here`; nothing where it
-/// has none.
-pub(super) async fn views_of<U: PanelUser>(
+/// The user's views of the list; `None` where it has none, or they can't be read.
+pub(super) async fn views_for<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     request: &Request,
     resource: &dyn AnyResource,
-    here: &str,
-) -> Value {
+) -> Option<Vec<SavedView>> {
     if !has_views(state, resource) || fetches_options(request) {
-        return Value::Null;
+        return None;
     }
-    let slug = &resource.info().slug;
-    let views = match saved_views::list(visit.user.as_ref(), slug).await {
-        Ok(views) => views,
-        Err(error) => {
-            tracing::error!(
-                "Navis: the saved views can't be read: {error}. Their table is made by a migration with `navis::views_table!();`"
-            );
-            return Value::Null;
-        }
+    let views = saved_views::list(visit.user.as_ref(), &resource.info().slug).await;
+    views.map_err(|error| cant_read(&error)).ok()
+}
+
+fn cant_read(error: &laravel::Error) {
+    tracing::error!(
+        "Navis: the saved views can't be read: {error}. Their table is made by a migration with `navis::views_table!();`"
+    );
+}
+
+/// The answer to `request` for the list at `slug`, whose address, `asked`, says nothing of the table:
+/// a redirect to the list as the view the user has it open with keeps it. `None` when there is no such
+/// view, or the user goes back to a page, which shows as it was.
+///
+/// Read without [`enter`], as [`reopened`] is.
+pub(super) async fn opened_with_view<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    request: &Request,
+    slug: &str,
+    asked: &ListState,
+) -> laravel::Result<Option<Response>> {
+    let resource = state.0.resources.get(slug);
+    if !resource.is_some_and(|resource| has_views(state, resource.as_ref())) {
+        return Ok(None);
+    }
+    let restored = request.header("hx-history-restore-request") == Some("true");
+    if asked.written_out || !asked.is_plain() || restored || in_background(request) {
+        return Ok(None);
+    }
+    let Ok(visit) = let_in(auth, state, request, false).await? else {
+        return Ok(None);
     };
+    if !visit.resources.iter().any(|visible| visible == slug) {
+        return Ok(None);
+    }
+    match saved_views::default(visit.user.as_ref(), slug).await {
+        Ok(Some(view)) => Ok(Some(shown_as(state, request, slug, view)?)),
+        Ok(None) => Ok(None),
+        Err(error) => {
+            cant_read(&error);
+            Ok(None)
+        }
+    }
+}
+
+/// To the list as `view` keeps it.
+fn shown_as(state: &State, request: &Request, slug: &str, view: SavedView) -> laravel::Result<Response> {
+    request.session()?.reflash();
+    let list = ListState {
+        view: Some(view.id),
+        ..ListState::from_query(&view.state)
+    };
+    let response = Redirect::to(list.url(&state.0.url(&format!("/{slug}")))).into_response();
+    Ok(with_columns(response, state, slug, view.columns))
+}
+
+/// What the list's page draws of the user's `views`, for a list shown at the address `here`.
+pub(super) fn views_menu(state: &State, request: &Request, slug: &str, views: &[SavedView], here: &str) -> Value {
     let shown = ListState::from_address(here);
     let open = views.iter().find(|view| Some(view.id) == shown.view);
     let url = state.0.url(&format!("/{slug}/_views"));
@@ -47,11 +94,13 @@ pub(super) async fn views_of<U: PanelUser>(
             "name": view.name,
             "url": format!("{url}/{}", view.id),
             "changed": changed(view),
+            "first": view.is_default,
         })),
         "all": views.iter().map(|view| serde_json::json!({
             "name": view.name,
             "url": format!("{url}/{}", view.id),
             "open": Some(view.id) == shown.view,
+            "first": view.is_default,
         })).collect::<Vec<_>>(),
         "longest": LONGEST_NAME,
     })
@@ -87,13 +136,7 @@ pub(crate) async fn open_view<U: PanelUser>(
     let Some(view) = saved_views::find(visit.user.as_ref(), &slug, id).await? else {
         return Err(laravel::abort(404));
     };
-    request.session()?.reflash();
-    let list = ListState {
-        view: Some(id),
-        ..ListState::from_query(&view.state)
-    };
-    let response = Redirect::to(list.url(&state.0.url(&format!("/{slug}")))).into_response();
-    Ok(with_columns(response, &state, &slug, view.columns))
+    shown_as(&state, &request, &slug, view)
 }
 
 /// What the menu of the views sends.
@@ -157,7 +200,7 @@ pub(crate) async fn save_view<U: PanelUser>(
 }
 
 /// `POST {panel}/{resource}/_views/{id}`: renames the view, has it keep the list as it is shown now,
-/// or deletes it.
+/// deletes it, or has the list open with it.
 pub(crate) async fn change_view<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -176,11 +219,12 @@ pub(crate) async fn change_view<U: PanelUser>(
     if !views.iter().any(|view| view.id == id) {
         return Err(laravel::abort(404));
     }
-    let open = state.0.url(&format!("/{slug}/_views/{id}"));
+    let list = state.0.url(&format!("/{slug}"));
+    let open = format!("{list}/_views/{id}");
     let (said, next) = match sent.what.as_deref() {
         Some("delete") => {
             saved_views::delete(user, &slug, id).await?;
-            ("The view is deleted", state.0.url(&format!("/{slug}")))
+            ("The view is deleted", list)
         }
         Some("save") => {
             let Some(shown) = sent.shown(&request, &slug)? else {
@@ -196,10 +240,15 @@ pub(crate) async fn change_view<U: PanelUser>(
             };
             saved_views::rename(user, &slug, id, &name).await?;
             // The list stays as it is, with changes nobody saved yet.
-            (
-                "The view is renamed",
-                sent.list().url(&state.0.url(&format!("/{slug}"))),
-            )
+            ("The view is renamed", sent.list().url(&list))
+        }
+        Some("open_with") => {
+            saved_views::open_with(user, &slug, Some(id)).await?;
+            ("The list opens with this view now", sent.list().url(&list))
+        }
+        Some("open_without") => {
+            saved_views::open_with(user, &slug, None).await?;
+            ("The list opens without a view again", sent.list().url(&list))
         }
         _ => return Err(laravel::abort(422)),
     };

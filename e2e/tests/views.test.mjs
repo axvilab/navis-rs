@@ -72,3 +72,38 @@ for (const [where, options] of Object.entries({ 'a wide window': {}, 'a phone': 
     assert.deepEqual(cut, { window: false, inside: [] })
   })
 }
+
+it('a list opens with the view chosen for it, and is left for the whole list', async ({ page, open, click, type, until }) => {
+  await open('/admin/towns?sort=-name')
+  await click(menu)
+  await type('[data-new-view] [name=name]', 'Newest')
+  await click('[data-new-view] button[type=submit]')
+  await until(...shows('Newest'))
+  await click(menu)
+  await click('.nv-views-form [value=open_with]')
+  await page.waitForSelector('.nv-views-first')
+  // From another page, by the menu.
+  await open('/admin/harbors')
+  await click('.nv-sidebar a[href$="/admin/towns"]')
+  await until(...shows('Newest'))
+  assert.match(page.url(), /sort=-name/)
+
+  // Everything is everything, also after a search is made and taken back.
+  await click(menu)
+  await click('.nv-views-list li:first-child a')
+  await until(...shows('Saved views'))
+  await type('.nv-search-form input[type=search]', 'zzz')
+  await until(() => !document.querySelector('tbody [data-select-row], tbody td[data-col]'))
+  await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control')
+  await page.keyboard.press('Backspace')
+  await until(() => document.querySelector('tbody td[data-col]'))
+  await until(...shows('Saved views'))
+
+  await open('/admin/towns')
+  await until(...shows('Newest'))
+  await click(menu)
+  await click('.nv-views-form [value=open_without]')
+  await until(() => !document.querySelector('.nv-views-first'))
+  await open('/admin/towns')
+  await until(...shows('Saved views'))
+})

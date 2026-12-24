@@ -141,6 +141,58 @@ async fn a_view_is_renamed_and_deleted(connection: ConnectionConfig) -> laravel:
     Ok(())
 }
 
+async fn a_list_opens_with_the_view_chosen(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, other) = shop(connection).await?;
+    let first = save(&app, &admin, "/admin/products?tab=drafts", "Drafts first").await;
+    let second = save(&app, &admin, "/admin/products?sort=-name", "Z to A").await;
+    let opened = async |user: &User, address: &str| {
+        let answer = app.get(address).acting_as(user).await;
+        answer.header("location").map(str::to_owned)
+    };
+    assert_eq!(opened(&admin, "/admin/products").await, None);
+    for view in [&first, &second] {
+        change(&app, &admin, view, &[("_do", "open_with")])
+            .await
+            .assert_redirect();
+    }
+    // The last one chosen, for its user alone.
+    let to = opened(&admin, "/admin/products").await.expect("the view");
+    assert!(to.contains("sort=-name") && to.contains("view=2"), "{to}");
+    assert_eq!(opened(&other, "/admin/products").await, None);
+    let page = app.get(&to).acting_as(&admin).await.assert_ok().text().to_string();
+    assert_eq!(page.matches("nv-views-first").count(), 1);
+
+    // An address that says something of the list is what it says, and the plain list is still there,
+    // with its links leading to it.
+    for address in [
+        "/admin/products?tab=drafts",
+        "/admin/products?in_stock=1",
+        "/admin/products?page=1",
+    ] {
+        assert_eq!(opened(&admin, address).await, None, "{address}");
+    }
+    let plain = app
+        .get("/admin/products?page=1")
+        .acting_as(&admin)
+        .await
+        .text()
+        .to_string();
+    assert!(!plain.contains("href=\"/admin/products\" hx-get"), "{plain}");
+
+    change(&app, &admin, &second, &[("_do", "open_without")])
+        .await
+        .assert_redirect();
+    assert_eq!(opened(&admin, "/admin/products").await, None);
+    change(&app, &admin, &first, &[("_do", "open_with")])
+        .await
+        .assert_redirect();
+    change(&app, &admin, &first, &[("_do", "delete")])
+        .await
+        .assert_redirect();
+    assert_eq!(opened(&admin, "/admin/products").await, None);
+    Ok(())
+}
+
 async fn a_list_may_have_none(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = shop(connection).await?;
     app.get("/admin/products")
@@ -163,5 +215,6 @@ async fn a_list_may_have_none(connection: ConnectionConfig) -> laravel::Result<(
 on_each_database! {
     a_view_opens_as_it_was_kept => "navis_views_open",
     a_view_is_renamed_and_deleted => "navis_views_rename",
+    a_list_opens_with_the_view_chosen => "navis_views_default",
     a_list_may_have_none => "navis_views_none",
 }

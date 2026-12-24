@@ -55,6 +55,8 @@ pub(crate) struct SavedView {
     pub state: String,
     /// The columns chosen, as their cookie keeps them; `None` for the table's own.
     pub columns: Option<String>,
+    /// The list opens with it.
+    pub is_default: bool,
 }
 
 /// What a view keeps of a list.
@@ -80,6 +82,29 @@ pub(crate) async fn find<U: PanelUser>(user: &U, resource: &str, id: i64) -> lar
         .filter(col("id").eq(id))
         .first()
         .await
+}
+
+/// The view the user has the list open with.
+pub(crate) async fn default<U: PanelUser>(user: &U, resource: &str) -> laravel::Result<Option<SavedView>> {
+    db::table(TABLE)
+        .filter(of(user, resource)?)
+        .filter(col("is_default").eq(true))
+        .first()
+        .await
+}
+
+/// Has the list open with the view `id`, or as it does by itself.
+pub(crate) async fn open_with<U: PanelUser>(user: &U, resource: &str, id: Option<i64>) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let own = db::table(TABLE).filter(of(user, resource)?);
+        own.update(values! { is_default: false }).await?;
+        if let Some(id) = id {
+            let view = db::table(TABLE).filter(of(user, resource)?).filter(col("id").eq(id));
+            view.update(values! { is_default: true }).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Saves a new view, and gives its id.
