@@ -1,0 +1,42 @@
+{#- The third page of an import: every row checked, nothing written. The page asks for the next rows
+    as it opens, until none is left; without the script "Continue" does. -#}
+{% extends "navis::page" %}
+{% import "navis::components" as nv %}
+{% block page %}
+<form class="nv-import" id="nv-import" method="post" action="{{ check_url }}" hx-boost="false"{% if not finished %} hx-post="{{ check_url }}" hx-trigger="load" hx-target="#nv-import" hx-select="#nv-import" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <div class="nv-import-file"><div><strong>{{ file_name }}</strong><span>{{ __("Rows: :count", count=rows) }}</span></div></div>
+  {%- if not finished %}
+  {{ nv.progress(progress) }}
+  {%- elif any_wrong %}
+  {{ nv.callout(heading=__("Some rows can't be imported as they are."), description=__("Ready to import: :good. To fix: :wrong.", good=good, wrong=wrong), color="warning") }}
+  {%- else %}
+  {{ nv.callout(heading=__("Every row can be imported."), color="success") }}
+  {%- endif %}
+  {%- if finished and any_wrong %}
+  <table class="nv-import-wrong">
+    <thead><tr><th scope="col">{{ __("Line") }}</th><th scope="col">{{ named }}</th><th scope="col">{{ __("What is wrong") }}</th></tr></thead>
+    <tbody>
+      {%- for row in wrong_rows %}
+      <tr>
+        <td>{{ row.line }}</td>
+        <th scope="row">{{ row.name or "—" }}</th>
+        <td><ul>{% for problem in row.problems %}<li>{% if problem.field %}<strong>{{ problem.field }}:</strong> {% endif %}{{ problem.message }}</li>{% endfor %}</ul></td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- if listed %}
+  <p class="nv-import-note">{{ __("The first :count are shown.", count=listed) }}</p>
+  {%- endif %}
+  {%- endif %}
+  <p class="nv-import-note">{{ __("Nothing is written yet.") }}</p>
+  <div class="nv-import-buttons">
+    {%- if not finished %}
+    {{ nv.button(label=__("Continue"), type="submit", class="nv-import-update") }}
+    {%- endif %}
+    {{ nv.button(label=__("Back to the columns"), href=columns_url, variant="outlined", color="gray") }}
+    {{ nv.button(label=__("Another file"), href=import_url, variant="outlined", color="gray") }}
+  </div>
+</form>
+{% endblock page %}

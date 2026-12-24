@@ -463,6 +463,17 @@ pub(crate) trait AnyResource: Send + Sync {
         values: &'a [String],
     ) -> Boxed<'a, Vec<Offered>>;
 
+    /// Every record a picker of this resource's model offers, when there are no more than `most`.
+    fn offered_up_to<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        most: u64,
+    ) -> Boxed<'a, Option<Vec<Offered>>>;
+
+    /// The columns whose values no two records share, as the database says.
+    fn unique_columns<'a>(&'a self) -> Boxed<'a, Vec<&'static str>>;
+
     /// The value the record with this key holds in the column `column`, as a form sends it.
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;
 

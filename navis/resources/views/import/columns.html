@@ -31,6 +31,19 @@
     </tbody>
   </table>
   {%- endif %}
+  {%- macro way(name, label, written, question) %}
+  <div class="nv-import-way">
+    <label for="nv-import-{{ name }}">{{ label }}</label>
+    {{ nv.select(name=name, id="nv-import-" ~ name, options=written.options, value=written.value, placeholder=none if written.value else __("Select an option"), invalid=written.missing, described_by="nv-import-" ~ name ~ "-error" if written.missing else none) }}
+    {%- if written.missing %}<p class="nv-import-missing" id="nv-import-{{ name }}-error">{{ question }}</p>{% endif %}
+  </div>
+  {%- endmacro %}
+  {%- if decimal or dates %}
+  <div class="nv-import-ways">
+    {%- if decimal %}{{ way("decimal", __("Decimal mark"), decimal, __("Choose how the file writes its numbers.")) }}{% endif %}
+    {%- if dates %}{{ way("dates", __("Order of dates"), dates, __("Choose how the file writes its dates.")) }}{% endif %}
+  </div>
+  {%- endif %}
   {%- if unused %}
   <p class="nv-import-note">{{ __("Columns nothing is taken from: :columns", columns=unused) }}</p>
   {%- endif %}

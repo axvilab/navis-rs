@@ -765,6 +765,16 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 .nv-import-columns tbody th { font-weight: 600; }
 .nv-import-columns td:nth-child(2) { width: 18rem; }
 .nv-import-missing { margin-top: var(--nv-space-1); color: var(--nv-danger-fg); font-size: 0.9em; }
+.nv-import-ways { display: flex; flex-wrap: wrap; gap: var(--gap) calc(var(--gap) * 1.5); }
+.nv-import-way { display: grid; gap: var(--nv-space-1); align-content: start; min-width: 14rem; }
+.nv-import-way label { color: var(--nv-muted); font-size: 0.9em; }
+.nv-import-wrong { width: 100%; border-collapse: collapse; }
+.nv-import-wrong :is(th, td) { padding: calc(var(--py, 0.5rem) + 0.1rem) var(--gap) calc(var(--py, 0.5rem) + 0.1rem) 0; border-bottom: 1px solid var(--nv-line); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.nv-import-wrong thead th { color: var(--nv-muted); font-weight: 500; }
+.nv-import-wrong tbody th { width: 30%; font-weight: 600; }
+.nv-import-wrong td:first-child { width: 4rem; color: var(--nv-muted); font-variant-numeric: tabular-nums; }
+.nv-import-wrong ul { display: grid; gap: var(--nv-space-1); margin: 0; padding: 0; list-style: none; }
+.nv-import-wrong li strong { font-weight: 600; }
 .nv-import-samples { color: var(--nv-muted); }
 .nv-import-samples span { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .nv-import-samples span + span::before { content: "·"; margin-inline: 0.4rem; }

@@ -1476,6 +1476,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             route.get("/import/example", routes::import_example::<U>);
                             route.get("/import/{id}", routes::import_columns::<U>);
                             route.post("/import/{id}", routes::import_choose::<U>);
+                            route.get("/import/{id}/check", routes::import_checked::<U>);
+                            route.post("/import/{id}/check", routes::import_check::<U>);
                             route.get("/export", routes::export::<U>);
                             route.post("/export", routes::export_selected::<U>);
                             let form = route.post("/", routes::store::<U>);

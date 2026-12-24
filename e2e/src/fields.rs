@@ -8,7 +8,7 @@ use laravel::http::UploadedFile;
 use laravel::model::{BelongsTo, HasMany, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
-use navis::{Currency, FileKind, Form, Icon, Relations, Resource, Table};
+use navis::{Currency, FileKind, Form, Icon, Import, Relations, Resource, Table};
 use serde::{Deserialize, Serialize};
 
 use crate::work::Task;
@@ -123,7 +123,7 @@ impl Resource for Samples {
     const ICON: Icon = Icon::Package;
 
     fn table(table: Table<Sample>) -> Table<Sample> {
-        table.column(Sample::name).searchable()
+        table.import_csv(Import::new()).column(Sample::name).searchable()
     }
 
     fn form(form: Form<Sample>) -> Form<Sample> {

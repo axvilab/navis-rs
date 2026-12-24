@@ -333,7 +333,7 @@ pub(super) fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shape
 }
 
 /// What the fields of a resource's form need before its input struct reads them.
-fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
+pub(super) fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
     Shapes {
         kinds: resource.field_kinds(),
         lists: resource.list_shapes(),
@@ -506,7 +506,7 @@ pub(super) async fn with_whole_morphs(
 }
 
 /// Puts in what the input struct gets for the fields the user isn't allowed.
-fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
+pub(super) fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
     if own.is_empty() {
         return;
     }

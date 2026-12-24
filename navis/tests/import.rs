@@ -19,6 +19,7 @@ pub struct ProductInput {
     pub sku: String,
     pub price_cents: i64,
     pub status: String,
+    pub released_on: Option<laravel::time::civil::Date>,
     pub notes: Option<String>,
 }
 
@@ -248,5 +249,144 @@ async fn the_example_has_the_form_s_fields() -> laravel::Result<()> {
     let text = example.text();
     assert!(text.trim_start_matches('\u{feff}').starts_with("Name,SKU,"), "{text}");
     assert!(text.ends_with("\r\n"), "{text}");
+    Ok(())
+}
+
+/// Sends `text`, goes on from its columns, and gives the page of the finished check.
+async fn check(app: &Application, user: &User, text: &str) -> TestResponse {
+    let page = sent(app, user, text).await;
+    app.post(&page).acting_as(user).form(next(&[])).await.assert_redirect();
+    let check = format!("{page}/check");
+    app.get(&check)
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .assert_see("hx-trigger=\"load\"");
+    app.post(&check).acting_as(user).form([("_token", "of the page")]).await
+}
+
+/// The choices of a file with these columns in their order, and the button that goes on.
+fn next(more: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let columns = [
+        ("columns[name]", "0"),
+        ("columns[sku]", "1"),
+        ("columns[price_cents]", "2"),
+        ("columns[status]", "3"),
+    ];
+    columns
+        .into_iter()
+        .chain([("_next", "1")])
+        .chain(more.iter().copied())
+        .collect()
+}
+
+#[tokio::test]
+async fn rows_are_checked_as_the_form_checks_them_and_nothing_is_written() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    app.scope(async || {
+        Product::create()
+            .name("Old")
+            .sku("TAKEN")
+            .price_cents(1)
+            .status("draft")
+            .await
+    })
+    .await?;
+    let before = app.scope(async || Product::query().count().await).await?;
+    let page = check(
+        &app,
+        &admin,
+        "Name,SKU,Price cents,Status\nRope,R-1,1200,draft\nChain,TAKEN,5,draft\nHook,R-1,7,draft\n,R-4,8,draft\nBolt,R-5,many,draft\n",
+    )
+    .await;
+    page.assert_ok()
+        .assert_see("Ready to import: 1. To fix: 4.")
+        .assert_see("Nothing is written yet.")
+        .assert_dont_see("hx-trigger=\"load\"")
+        .assert_see_in_order(&[
+            "<td>3</td>",
+            "Chain",
+            "has already been taken",
+            "<td>4</td>",
+            "Hook",
+            "The same value is on line 2.",
+            "<td>5</td>",
+            "field is required",
+            "<td>6</td>",
+            "Bolt",
+            "isn&#039;t a number.",
+        ]);
+    let after = app.scope(async || Product::query().count().await).await?;
+    assert_eq!(before, after);
+    Ok(())
+}
+
+#[tokio::test]
+async fn numbers_that_read_two_ways_are_asked_about() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    let page = sent(&app, &admin, "Name;SKU;Price cents;Status\nRope;R-1;1.200;draft\n").await;
+    // A whole number has no fraction, so its point stands between thousands.
+    app.get(&page)
+        .acting_as(&admin)
+        .await
+        .assert_see("<option value=\"comma\" selected>Comma</option>");
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[("decimal", "comma")]))
+        .await
+        .assert_redirect();
+    let check = format!("{page}/check");
+    app.post(&check)
+        .acting_as(&admin)
+        .await
+        .assert_see("Every row can be imported.");
+    // Another choice is checked anew.
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[("decimal", "point")]))
+        .await
+        .assert_redirect();
+    app.get(&check)
+        .acting_as(&admin)
+        .await
+        .assert_see("hx-trigger=\"load\"");
+    app.post(&check)
+        .acting_as(&admin)
+        .await
+        .assert_see("Ready to import: 0. To fix: 1.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_check_waits_for_the_columns() -> laravel::Result<()> {
+    let (app, _disk, admin, other) = shop().await?;
+    let page = sent(&app, &admin, "SKU\nR-1\n").await;
+    let check = format!("{page}/check");
+    let answer = app.get(&check).acting_as(&admin).await;
+    assert_eq!(answer.header("location").map(|to| to.ends_with(&page)), Some(true));
+    app.get(&check).acting_as(&other).await.assert_not_found();
+    app.post(&check).acting_as(&other).await.assert_not_found();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_date_that_reads_two_ways_is_asked_about() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    let text = "Name,SKU,Price cents,Status,Released on\nRope,R-1,1200,draft,03/04/2026\n";
+    let page = sent(&app, &admin, text).await;
+    let released = ("columns[released_on]", "4");
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[released, ("dates", "")]))
+        .await
+        .assert_unprocessable()
+        .assert_see("Choose how the file writes its dates.")
+        // What was chosen beside it is kept.
+        .assert_see("<option value=\"4\" selected>Released on</option>");
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[released, ("dates", "day")]))
+        .await
+        .assert_redirect();
     Ok(())
 }
