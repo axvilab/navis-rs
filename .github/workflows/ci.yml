@@ -67,6 +67,24 @@ jobs:
         env:
           NAVIS_TEST_STRICT_TEMPLATES: "1"
 
+  # How much of the crate's code its tests run: the numbers are in the run's summary.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - run: cargo llvm-cov -p navis --features sqlite --no-report
+      - run: |
+          cargo llvm-cov report --summary-only | tee coverage.txt
+          { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   # The panel in a browser: Chrome is on the runner already.
   e2e:
     runs-on: ubuntu-latest
