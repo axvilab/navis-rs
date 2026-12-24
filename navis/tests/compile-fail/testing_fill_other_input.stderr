@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/testing/form.rs
    |
+   | impl<R: Resource, F: 'static> FormRequest<R, F> {
+...
    |     pub fn fill<I, T, V, K>(mut self, field: InputField<I, T>, value: V) -> Self
    |            ^^^^

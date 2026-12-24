@@ -44,3 +44,5 @@ note: `FewFilters` defines an item `few`, perhaps you need to implement it
    |
 64 | pub trait FewFilters<T> {
    | ^^^^^^^^^^^^^^^^^^^^^^^
+65 |     fn few(self) -> Self
+   |

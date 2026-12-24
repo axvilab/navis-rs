@@ -12,6 +12,7 @@ help: there is a method `when` with a similar name, but with different arguments
   |
  ::: src/action.rs
   |
+  | impl<S> Notice<S> {
   |     conditional!();
   |     -------------- in this macro invocation
   = note: this error originates in the macro `conditional` (in Nightly builds, run with -Z macro-backtrace for more info)

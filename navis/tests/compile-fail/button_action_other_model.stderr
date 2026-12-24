@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: associated function defined here
   --> src/block/content.rs
    |
+   | impl Button {
+...
    |     pub fn action<R: crate::Resource>(name: crate::ActionName<R>, record: &R::Model) -> Self {
    |            ^^^^^^

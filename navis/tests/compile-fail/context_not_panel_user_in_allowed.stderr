@@ -22,26 +22,3 @@ note: required by a bound in `navis::Action::<M, K, I, G>::allowed`
 ...
    |     pub fn allowed<U: PanelUser, A: Into<laravel::auth::Access>>(
    |                       ^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::allowed`
-
-error[E0277]: `Customer` isn't the panel's type of user
-  --> tests/compile-fail/context_not_panel_user_in_allowed.rs:28:25
-   |
-28 |         .allowed(|_cx: &RecordContext<Customer, Product>| true)
-   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a `navis::PanelUser`
-   |
-help: the trait `PanelUser` is not implemented for `Customer`
-  --> tests/compile-fail/context_not_panel_user_in_allowed.rs:22:1
-   |
-22 | pub struct Customer {
-   | ^^^^^^^^^^^^^^^^^^^
-   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
-help: the trait `PanelUser` is implemented for `User`
-  --> tests/compile-fail/context_not_panel_user_in_allowed.rs:32:1
-   |
-32 | impl navis::PanelUser for User {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: required by a bound in `RecordContext`
-  --> src/page.rs
-   |
-   | pub struct RecordContext<U: PanelUser, M> {
-   |                             ^^^^^^^^^ required by this bound in `RecordContext`
