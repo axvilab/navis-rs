@@ -13,6 +13,7 @@ All notable changes to Navis are written down here. The format follows
 - A notice at the top end pops up beside the bell and the user's menu, not over them.
 - A field that offers what fits another is left empty when its choice no longer fits. The browser showed the first
   option there, and a save kept it.
+- A select that searches on the server finds what is typed right after a click on it. Its list could stay empty.
 
 ## [0.12.2] - 2026-12-24
 
