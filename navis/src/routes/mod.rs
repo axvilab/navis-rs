@@ -40,6 +40,7 @@ mod account;
 mod actions;
 mod addresses;
 mod batches;
+mod bell;
 mod cells;
 mod data_tables;
 mod editing;
@@ -67,6 +68,7 @@ pub(crate) use self::account::*;
 pub(crate) use self::actions::*;
 use self::addresses::*;
 pub(crate) use self::batches::*;
+pub(crate) use self::bell::*;
 pub(crate) use self::cells::*;
 use self::data_tables::*;
 pub(crate) use self::editing::*;
@@ -117,6 +119,8 @@ struct Visit<U> {
     badges: BTreeMap<String, Value>,
     /// The application's own entries of the menus; none for a request that draws no menu.
     items: crate::menu::Items,
+    /// How many of the notices kept for the user aren't read; 0 for a request that draws no menu.
+    unread: u64,
 }
 
 impl<U> Visit<U> {
@@ -167,6 +171,7 @@ impl<U: PanelUser> Visit<U> {
             followed: &self.followed,
             badges: &self.badges,
             items: &self.items,
+            unread: self.unread,
         }
     }
 }
@@ -314,6 +319,15 @@ async fn let_in<U: PanelUser>(
     } else {
         (BTreeMap::new(), crate::menu::Items::NONE)
     };
+    let unread = if draws_menu && state.0.bell {
+        // The page is there without the number.
+        crate::bell::unread(user.as_ref()).await.unwrap_or_else(|error| {
+            tracing::error!("Navis: the bell can't read its notices: {error}. Their table is made by a migration with `navis::notices_table!();`");
+            0
+        })
+    } else {
+        0
+    };
     context.remember(request);
     Ok(Ok(Visit {
         user,
@@ -325,6 +339,7 @@ async fn let_in<U: PanelUser>(
         followed: Vec::new(),
         badges,
         items,
+        unread,
     }))
 }
 

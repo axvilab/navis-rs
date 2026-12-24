@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "Esperando un worker de la cola",
     "Stop": "Detener",
     "Stop this?": "¿Detener esto?",
-    "What is done stays done; the rest won't run.": "Lo hecho queda hecho; el resto no se ejecutará."
+    "What is done stays done; the rest won't run.": "Lo hecho queda hecho; el resto no se ejecutará.",
+    "Notifications": "Notificaciones",
+    "All notifications": "Todas las notificaciones",
+    "Mark all as read": "Marcar todas como leídas",
+    "Mark as read": "Marcar como leída",
+    "No notifications yet": "Aún no hay notificaciones",
+    "Older": "Anteriores"
 }

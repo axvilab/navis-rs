@@ -39,6 +39,7 @@ mod allowed;
 mod answers;
 mod any_record;
 pub mod auth;
+mod bell;
 pub mod block;
 mod commands;
 pub mod csp;

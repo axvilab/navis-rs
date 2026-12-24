@@ -145,6 +145,8 @@ pub(crate) struct Settings {
     pub debounce: Duration,
     /// How many of a filter's values its chip names before "+N".
     pub chip_values: usize,
+    /// The top bar has the bell with the notices kept for the user.
+    pub bell: bool,
     /// The day the calendar's weeks start on, whatever the language says.
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
@@ -256,6 +258,7 @@ pub struct Panel<U> {
     timezone: TimeZone,
     debounce: Duration,
     chip_values: usize,
+    bell: bool,
     first_day: Option<Weekday>,
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
@@ -377,6 +380,7 @@ impl<U: PanelUser> Panel<U> {
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
             chip_values: 2,
+            bell: false,
             first_day: None,
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
@@ -513,6 +517,23 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn without_search(mut self) -> Self {
         self.search = false;
+        self
+    }
+
+    /// A bell in the top bar, with the notices kept for the user by
+    /// [`Notice::keep_for`](crate::Notice::keep_for): how many they haven't read, the latest ones, and
+    /// a page of all of them. The number is new on every page, and every 30 seconds while one is
+    /// open.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().bell()
+    /// ```
+    ///
+    /// The notices are in a table made by a migration that holds
+    /// [`navis::notices_table!();`](crate::notices_table).
+    #[must_use]
+    pub const fn bell(mut self) -> Self {
+        self.bell = true;
         self
     }
 
@@ -1188,6 +1209,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             timezone: self.timezone.clone(),
             debounce: self.debounce,
             chip_values: self.chip_values,
+            bell: self.bell,
             first_day: self.first_day,
             form_columns: self.form_columns,
             related_layout: self.related_layout,
@@ -1326,6 +1348,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let attempts = settings.login_attempts;
         let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
         let (profile, search) = (settings.profile.is_some(), settings.search.is_some());
+        let bell = settings.bell;
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         let (pages, page_policy) = (settings.clone(), policy.clone());
         app.errors().respond(move |response, error, request| {
@@ -1395,6 +1418,13 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/related/{resource}/{key}/{relation}/attach", routes::attach::<U>);
                     route.post("/related/{resource}/{key}/{relation}/detach", routes::detach::<U>);
                     route.post("/related/{resource}/{key}/{relation}/link/{child}", routes::link::<U>);
+                    if bell {
+                        route.get("/_notices", routes::notices::<U>);
+                        route.get("/_notices/count", routes::notice_count::<U>);
+                        route.get("/_notices/latest", routes::latest_notices::<U>);
+                        route.post("/_notices/read", routes::read_notices::<U>);
+                        route.get("/_notices/{id}", routes::open_notice::<U>);
+                    }
                     route.get("/_batches/{batch}", routes::batches::<U>);
                     route.post("/_batches/{batch}", routes::stop_batch::<U>);
                     route.get("/", routes::dashboard::<U>);

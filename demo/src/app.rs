@@ -39,6 +39,7 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     .translations(Language::Pl, include_str!("../lang/pl.json"))
                     .timezone(kyiv)
                     .remember_lists(true)
+                    .bell()
                     .navigation(navigation())
                     .menu([MenuItem::link("Storefront", "/")
                         .icon(Icon::ShoppingCart)

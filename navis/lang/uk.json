@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "Чекає на обробник черги",
     "Stop": "Зупинити",
     "Stop this?": "Зупинити це?",
-    "What is done stays done; the rest won't run.": "Зроблене залишиться, решта не виконається."
+    "What is done stays done; the rest won't run.": "Зроблене залишиться, решта не виконається.",
+    "Notifications": "Сповіщення",
+    "All notifications": "Усі сповіщення",
+    "Mark all as read": "Позначити всі прочитаними",
+    "Mark as read": "Позначити прочитаним",
+    "No notifications yet": "Сповіщень ще немає",
+    "Older": "Старіші"
 }

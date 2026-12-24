@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "Kuyruk işleyicisi bekleniyor",
     "Stop": "Durdur",
     "Stop this?": "Durdurulsun mu?",
-    "What is done stays done; the rest won't run.": "Yapılanlar kalır, geri kalanı çalıştırılmaz."
+    "What is done stays done; the rest won't run.": "Yapılanlar kalır, geri kalanı çalıştırılmaz.",
+    "Notifications": "Bildirimler",
+    "All notifications": "Tüm bildirimler",
+    "Mark all as read": "Tümünü okundu olarak işaretle",
+    "Mark as read": "Okundu olarak işaretle",
+    "No notifications yet": "Henüz bildirim yok",
+    "Older": "Daha eski"
 }

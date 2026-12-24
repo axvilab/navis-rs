@@ -754,6 +754,44 @@ buttons, and at the foot of a narrow window, such as a phone's. The panel sets a
 long good news stays: `.notice_position(NoticePosition::BottomEnd)` and
 `.notices_close_after(Duration::from_secs(5))`.
 
+### The bell
+
+A notice that should wait until its user reads it is kept in the database, and a bell in the top bar
+lists it. Turn the bell on for the panel:
+
+```rust
+Panel::<User>::new().bell()
+```
+
+and make its table in a migration, such as
+`database/migrations/2026_12_24_000001_create_navis_notices_table.rs`:
+
+```rust
+navis::notices_table!();
+```
+
+Then keep a notice for a user with `keep_for`, from anywhere: a form's handler, a queued job, a
+command. It is the same `Notice`:
+
+```rust
+let notice = Notice::new("New order")
+    .body(&order.number)
+    .link("Open", navis::url::record::<Orders>(&order));
+for manager in &managers {
+    notice.keep_for(manager).await?;
+}
+```
+
+- The bell shows how many the user hasn't read. The number is new on every page, and every 30 seconds
+  while one is open and in sight.
+- Its list has the latest eight; "All notifications" is a page of all of them, and what the bell leads
+  to without the script. A click on a notice marks it as read and goes where its link leads.
+- A notice is its user's only: nobody else can open it or mark it.
+- Its title and its link's text are translated for whoever reads it. How long it stays open and
+  `.progress(..)` are for a notice that pops up, and don't matter here.
+- A notice that was read is kept for 30 days, one that wasn't for 90. The old ones go when a new one
+  is kept for the same user.
+
 ## Blocks on a resource's screens
 
 A resource's standard screens take blocks of your own too, without a template: its list, its

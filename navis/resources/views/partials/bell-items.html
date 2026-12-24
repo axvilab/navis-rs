@@ -1,0 +1,33 @@
+{#- The notices kept for the user, in the bell's list and on the page of all of them. -#}
+{%- if not kept_for_user %}
+<p class="nv-bell-empty">{{ __("No notifications yet", lang=lang) }}</p>
+{%- else %}
+<ul class="nv-bell-items">
+  {%- for notice in kept_for_user %}
+  <li class="nv-bell-item{% if notice.is_read %} is-read{% endif %}" data-status="{{ notice.status }}">
+    <span class="nv-notification-icon">{{ notice.icon | safe }}</span>
+    <div class="nv-bell-text">
+      {%- if notice.link %}
+      <a class="nv-bell-title" href="{{ notice.open_url }}"{% if notice.link.url[:1] != "/" %} hx-boost="false"{% endif %}>{{ notice.title }}</a>
+      {%- else %}
+      <span class="nv-bell-title">{{ notice.title }}</span>
+      {%- endif %}
+      {%- if notice.body %}
+      <p>{{ notice.body }}</p>
+      {%- endif %}
+      {%- if notice.actions %}
+      <div class="nv-notification-actions">{% with nodes = notice.actions %}{% include "navis::partials.blocks" %}{% endwith %}</div>
+      {%- endif %}
+      <time datetime="{{ notice.at }}">{{ notice.ago }}</time>
+    </div>
+    {%- if not notice.is_read %}
+    <form method="post" action="{{ read_url }}" data-bell-read>
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id" value="{{ notice.id }}">
+      <button type="submit" class="nv-bell-dot" aria-label="{{ __("Mark as read", lang=lang) }}" data-tooltip="{{ __("Mark as read", lang=lang) }}"></button>
+    </form>
+    {%- endif %}
+  </li>
+  {%- endfor %}
+</ul>
+{%- endif %}

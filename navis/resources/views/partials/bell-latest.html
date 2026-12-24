@@ -1,0 +1,6 @@
+{#- What the bell's list shows, asked for as it opens and after a notice is marked as read. -#}
+<div class="nv-bell-header" data-unread="{{ unread }}">
+  <span>{{ __("Notifications", lang=lang) }}</span>
+  {% if unread %}{% include "navis::partials.bell-read-all" %}{% endif %}
+</div>
+{% include "navis::partials.bell-items" %}

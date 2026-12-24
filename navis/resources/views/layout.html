@@ -111,6 +111,7 @@
         {% block topbar_start %}{% endblock topbar_start %}
       </div>
       {% if panel_search %}{% include "navis::partials.search-box" %}{% endif %}
+      {% if bell %}{% include "navis::partials.bell" %}{% endif %}
       {% if user %}{% include "navis::partials.user-menu" %}{% endif %}
     </header>
     <main class="nv-content" id="content" data-page="{{ current }}"{% if content_width %} style="--nv-content: {{ content_width }}"{% endif %}>

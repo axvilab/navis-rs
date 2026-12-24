@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "Wacht op een queue-worker",
     "Stop": "Stoppen",
     "Stop this?": "Dit stoppen?",
-    "What is done stays done; the rest won't run.": "Wat klaar is blijft klaar; de rest wordt niet uitgevoerd."
+    "What is done stays done; the rest won't run.": "Wat klaar is blijft klaar; de rest wordt niet uitgevoerd.",
+    "Notifications": "Meldingen",
+    "All notifications": "Alle meldingen",
+    "Mark all as read": "Alles als gelezen markeren",
+    "Mark as read": "Als gelezen markeren",
+    "No notifications yet": "Nog geen meldingen",
+    "Older": "Ouder"
 }
