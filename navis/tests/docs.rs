@@ -512,6 +512,10 @@ mod row_order {
         pub position: Option<i32>,
     }
 
+    fn nothing_yet(table: Table<Collection>) -> Table<Collection, impl Complete> {
+        table.empty_state("No products yet", "Add the first one or import a list.")
+    }
+
     fn row_order(table: Table<Collection>) -> Table<Collection, impl Complete> {
         table.column(Collection::name).reorderable_rows(Collection::position)
     }

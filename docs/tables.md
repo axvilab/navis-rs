@@ -190,6 +190,17 @@ has no button in its toolbar, but exports its ticked rows the same way.
 
 `.import_csv(..)` brings records from such a file: see [Importing a file](table/import.md).
 
+## A list with nothing in it
+
+A list without records says that there are none yet, with its "New" and "Import" buttons under it for whoever may use them.
+Say what comes first in your own words, which are translated like any others:
+
+```rust
+.empty_state("No products yet", "Add the first one or import a list.")
+```
+
+A search or a filter that finds nothing says so itself, and how to clear it.
+
 ## Saved views
 
 `Panel::saved_views()` lets users save a list with its filters, order and columns under a name, and open it again with one

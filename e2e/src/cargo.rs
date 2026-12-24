@@ -58,6 +58,7 @@ impl Resource for Parcels {
 
     fn table(table: Table<Parcel>) -> Table<Parcel> {
         table
+            .empty_state("No parcel has come yet", "Add the first one, or import a list of them.")
             .column(Parcel::code)
             .searchable()
             .column(Parcel::town)

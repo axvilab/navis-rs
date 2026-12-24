@@ -302,7 +302,14 @@
     {% set clears %}{% for clear in table.empty.clears %}{{ nv.button(label=clear.label, href=clear.url, variant="outlined", color="gray", size="sm", icon="x") }}{% endfor %}{% endset %}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon="search", icon_color="gray", heading_tag="p", compact=true, contained=false, actions=clears) }}
     {%- else -%}
-    {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon_alias="table.empty-state", heading_tag="p", compact=true, contained=false) }}
+    {#- The first record is offered right here, to whoever may add it. -#}
+    {%- set create = table.empty.create | default(none) %}
+    {%- set import = table.empty.import | default(none) %}
+    {%- set offers %}
+      {%- if create %}{{ nv.button(label=create.label, href=create.url, icon=create.icon, size="sm", refused=create.refused, attrs=create.attrs) }}{% endif %}
+      {%- if import %}{{ nv.button(label=__("Import"), href=import, icon="upload", variant="outlined", color="gray", size="sm", loading=false) }}{% endif %}
+    {%- endset %}
+    {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon_alias="table.empty-state", heading_tag="p", compact=true, contained=false, actions=offers if create or import else none) }}
     {%- endif %}
     </div>
     {% endif %}

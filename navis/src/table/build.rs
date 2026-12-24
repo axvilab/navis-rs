@@ -55,6 +55,7 @@ impl<M: TableRow> TableSpec<M> {
             counted: true,
             remember: None,
             saved_views: true,
+            empty_state: None,
             groups: Vec::new(),
             row_groups: Vec::new(),
             row_order: None,

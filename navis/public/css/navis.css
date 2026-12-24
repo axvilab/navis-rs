@@ -4069,6 +4069,8 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     border-bottom: 1px solid var(--nv-line);
   }
   .nv-table tbody tr:last-child { border-bottom: 0; }
+  /* With no cards there is nothing to sort or tick. */
+  .nv-table:not(:has(tbody tr)) thead { display: none; }
   /* The card is tinted as one piece, its gaps too, so its cells have no background. */
   .nv-table tbody tr[data-key] > td { background: none !important; }
   .nv-table tbody tr[data-key]:hover { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
