@@ -1,6 +1,8 @@
 error[E0326]: implemented const `GROUP` has an incompatible type for trait
   --> tests/compile-fail/resource_group_text.rs:26:18
    |
+24 | impl Resource for Products {
+25 |     type Model = Product;
 26 |     const GROUP: Option<&'static str> = Some("Shop");
    |                  ^^^^^^^^^^^^^^^^^^^^ expected `Option<MenuGroup>`, found `Option<&str>`
    |

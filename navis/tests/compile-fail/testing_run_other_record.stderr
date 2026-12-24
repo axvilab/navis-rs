@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/testing.rs
    |
+   | impl PanelTest {
+...
    |     pub fn run<R: Resource>(&self, name: ActionName<R>, record: &R::Model) -> ActionRequest<R> {
    |            ^^^

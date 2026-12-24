@@ -9,6 +9,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/table_options.rs
    |
+   | impl<M: TableOf, C> Table<M, C> {
+...
    |     pub fn default_value<V, K>(mut self, value: V) -> Self
    |            ^^^^^^^^^^^^^
 
@@ -23,5 +25,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/table_options.rs
    |
+   | impl<M: TableOf, C> Table<M, C> {
+...
    |     pub fn default_value<V, K>(mut self, value: V) -> Self
    |            ^^^^^^^^^^^^^

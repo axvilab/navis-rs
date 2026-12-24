@@ -9,6 +9,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/column_options.rs
    |
+   | impl<M: TableOf, C> Table<M, C> {
+...
    |     pub fn color_for<V>(mut self, value: V, color: Color) -> Self
    |            ^^^^^^^^^
 
@@ -23,6 +25,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/column_options.rs
    |
+   | impl<M: TableOf, C> Table<M, C> {
+...
    |     pub fn color_for<V>(mut self, value: V, color: Color) -> Self
    |            ^^^^^^^^^
 

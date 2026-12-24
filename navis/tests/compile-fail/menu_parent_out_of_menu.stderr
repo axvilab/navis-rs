@@ -1,12 +1,17 @@
 error[E0080]: evaluation panicked: an entry of the menu can't stand under a resource that isn't in the menu (`const IN_MENU: bool = false`)
   --> tests/compile-fail/menu_parent_out_of_menu.rs:34:44
    |
+32 | impl Resource for Refunds {
+33 |     type Model = Product;
 34 |     const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Lines>());
    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Refunds as navis::Resource>::UNDER` failed inside this call
    |
 note: inside `MenuParent::resource::<Lines>`
   --> src/menu.rs
    |
+   | impl MenuParent {
+...
+   |     pub const fn resource<R: Resource>() -> Self {
    |         Self::of::<R>()
    |         ^^^^^^^^^^^^^^^
 note: inside `MenuParent::of::<Lines>`
@@ -16,6 +21,9 @@ note: inside `MenuParent::of::<Lines>`
    |
   ::: src/menu.rs
    |
+   |   impl MenuParent {
+...
+   |       pub const fn of<E: MenuEntry>() -> Self {
    | /         assert!(
    | |             E::IN_MENU,
    | |             "an entry of the menu can't stand under a resource that isn't in the menu (`const IN_MENU: bool = false`)"

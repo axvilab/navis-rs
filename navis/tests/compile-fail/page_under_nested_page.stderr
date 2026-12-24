@@ -11,6 +11,10 @@ note: inside `MenuParent::of::<monthly>`
    |
   ::: src/menu.rs
    |
+   |   impl MenuParent {
+...
+   |       pub const fn of<E: MenuEntry>() -> Self {
+...
    | /         assert!(
    | |             !E::NESTED,
    | |             "an entry of the menu can't stand under one that is itself under another: the menu is one level deep"

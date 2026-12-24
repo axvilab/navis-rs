@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/order.rs
    |
+   | impl<M: Model, C: Cursor> Table<M, C> {
+...
    |     pub fn reorderable_rows<T>(self, column: Column<M, T>) -> Table<M, C::Settled>
    |            ^^^^^^^^^^^^^^^^

@@ -11,6 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/table/build.rs
    |
+   | impl<M: Model, C> Table<M, C> {
+...
    |     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
    |            ^^^^
 

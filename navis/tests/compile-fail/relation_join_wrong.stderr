@@ -12,5 +12,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/relation.rs
    |
+   | impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
+...
    |     pub fn join(mut self, _row: PhantomData<J>) -> Self
    |            ^^^^
