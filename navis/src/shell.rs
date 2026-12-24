@@ -83,6 +83,9 @@ pub(crate) fn look(settings: &Settings, request: &Request) -> Look {
 pub(crate) struct Notice {
     pub title: String,
     pub body: Option<String>,
+    /// Its body is Markdown.
+    #[serde(default)]
+    pub markdown: bool,
     /// Read from `tone` too: notices kept in a session before colours had one name.
     #[serde(alias = "tone")]
     pub color: Color,
@@ -115,6 +118,7 @@ impl Notice {
         Self {
             title,
             body: None,
+            markdown: false,
             color,
             icon: None,
             closes_after: None,
@@ -149,7 +153,8 @@ impl Notice {
         let status = self.color.as_str();
         json!({
             "title": self.title,
-            "body": self.body,
+            "body": self.body.as_ref().filter(|_| !self.markdown),
+            "body_html": self.body.as_ref().filter(|_| self.markdown).map(|text| crate::markdown::to_html(text)),
             "status": status,
             "icon": icon.svg("nv-icon"),
             "icon_name": icon.name(),

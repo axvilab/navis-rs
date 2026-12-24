@@ -777,11 +777,9 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 }
 .nv-bell-count[hidden] { display: none; }
 .nv-bell .nv-dd-panel { --nv-dd-width: min(25rem, calc(100vw - 1rem)); --nv-dd-max-height: min(36rem, calc(100vh - 5rem)); padding: 0; }
-.nv-bell-header { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); padding: calc(var(--px) * 0.9) var(--px); border-bottom: 1px solid var(--nv-line); font-weight: 650; }
+.nv-bell-header { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); min-height: calc(var(--h) * 1.15); padding: calc(var(--px) * 0.35) calc(var(--px) * 0.5) calc(var(--px) * 0.35) var(--px); border-bottom: 1px solid var(--nv-line); font-weight: 650; }
 .nv-bell-page .nv-bell-header { justify-content: flex-end; }
-.nv-bell-read-all, .nv-bell-dot { padding: 0; border: 0; background: none; font: inherit; }
-.nv-bell-read-all { color: var(--nv-muted); font-size: 0.9em; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.nv-bell-read-all:hover { color: inherit; }
+.nv-bell-dot { padding: 0; border: 0; background: none; font: inherit; }
 .nv-bell-items { margin: 0; padding: 0; list-style: none; }
 .nv-bell-item { position: relative; display: flex; align-items: flex-start; gap: calc(var(--gap) * 0.75); padding: calc(var(--px) * 0.9) var(--px); }
 .nv-bell-item + .nv-bell-item { border-top: 1px solid var(--nv-line); }
@@ -792,21 +790,26 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 .nv-bell-item[data-status="warning"] .nv-notification-icon { color: var(--nv-warning-fg); }
 .nv-bell-item[data-status="danger"] .nv-notification-icon { color: var(--nv-danger-fg); }
 .nv-bell-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.nv-bell-text p { margin: 0; color: var(--nv-muted); }
+.nv-bell-body { margin: 0; color: var(--nv-muted); }
+/* Markdown in a notice stands under its title, as tight as plain text. */
+.nv-prose:is(.nv-bell-body, .nv-notification-body) { display: block; line-height: inherit; }
+.nv-prose:is(.nv-bell-body, .nv-notification-body) :is(p, ul, ol) { margin: 0; }
+.nv-prose:is(.nv-bell-body, .nv-notification-body) :is(ul, ol) { padding-inline-start: 1.2rem; }
+.nv-prose.nv-bell-body ul { list-style: disc; }
 /* The list shows how a long text begins; the page, all of it. */
-.nv-bell-panel .nv-bell-text p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.nv-bell-panel .nv-bell-text .nv-bell-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .nv-bell-text time { display: block; color: var(--nv-muted); font-size: 0.9em; }
 .nv-bell-title { color: inherit; font-weight: 600; text-decoration: none; }
 .nv-bell-item.is-read .nv-bell-title { font-weight: 400; }
 /* The whole row opens the notice; what stands on it keeps its own clicks. */
 a.nv-bell-title::after { content: ""; position: absolute; inset: 0; }
-.nv-bell-item :is(form, .nv-notification-actions) { position: relative; z-index: 1; }
+.nv-bell-item :is(form, .nv-notification-actions, .nv-bell-body a) { position: relative; z-index: 1; }
 .nv-bell-dot { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; cursor: pointer; }
 .nv-bell-dot::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--nv-primary-fg); }
 .nv-bell-dot:hover { background: color-mix(in oklab, currentColor 9%, transparent); }
 .nv-bell-empty { margin: 0; padding: calc(var(--px) * 2) var(--px); color: var(--nv-muted); text-align: center; }
 .nv-bell-all { display: block; padding: calc(var(--px) * 0.75); border-top: 1px solid var(--nv-line); color: var(--nv-muted); text-align: center; text-decoration: none; }
-.nv-bell-all:hover { color: inherit; text-decoration: underline; }
+.nv-bell-all:hover { background: var(--nv-surface-2); color: inherit; }
 .nv-bell-page { margin-bottom: var(--gap); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.25); background: var(--nv-surface); overflow: hidden; }
 .nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; --nv-dd-max-height: calc(100vh - 5rem); }
 .nv-user-menu .nv-languages { max-height: max(calc(var(--h) * 2), min(calc(var(--h) * 0.92 * 5.5), 11rem, calc(100vh - 24rem))); }

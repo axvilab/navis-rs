@@ -203,3 +203,20 @@ async fn a_panel_without_the_bell_has_none() -> laravel::Result<()> {
     app.get("/admin/_notices").acting_as(&admin).await.assert_not_found();
     Ok(())
 }
+
+#[tokio::test]
+async fn markdown_is_drawn_and_nothing_unsafe_gets_through() -> laravel::Result<()> {
+    let (app, admin, _) = harbor(sqlite()).await?;
+    let text = "**12** to fix\n\n<script>alert(1)</script><img src=x onerror=alert(2)>\n\n[bad](javascript:alert(3))";
+    keep(&app, &admin, Notice::new("Imported").markdown(text)).await?;
+    for page in ["/admin/_notices", "/admin/_notices/latest"] {
+        app.get(page)
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_see("<strong>12</strong> to fix")
+            .assert_see(">bad</a>")
+            .assert_dont_see("alert(");
+    }
+    Ok(())
+}

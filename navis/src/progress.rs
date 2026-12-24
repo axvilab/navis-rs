@@ -303,6 +303,7 @@ impl Followed {
             notice.color = color;
             notice.icon = None;
             notice.body = Some(body);
+            notice.markdown = false;
             notice.closes_after = None;
             notice.stays_open = true;
         };
@@ -310,7 +311,10 @@ impl Followed {
             Stage::Running => return self.running(settings, &notice),
             Stage::Done => match then {
                 Some(then) => notice.title = then,
-                None => notice.body = Some(text(":done done", &[("done", number(done))])),
+                None => {
+                    notice.body = Some(text(":done done", &[("done", number(done))]));
+                    notice.markdown = false;
+                }
             },
             Stage::Empty => bad(Color::Info, text("There was nothing to do.", &[])),
             Stage::SomeFailed => bad(

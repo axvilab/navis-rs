@@ -372,7 +372,9 @@ async fn notices() -> laravel::Result<()> {
     }
     Notice::new("Three products are running low")
         .color(Color::Warning)
-        .body("Fewer than five of each are left in stock.")
+        .markdown(
+            "**Fewer than five** of each are left:\n\n- Admiralty anchor M\n- Braided dock line S\n- Brass compass L",
+        )
         .link("Open", "/admin/products")
         .keep_for(&admin)
         .await?;

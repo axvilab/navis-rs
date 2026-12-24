@@ -1,4 +1,5 @@
+{% import "navis::components" as nv %}
 <form method="post" action="{{ read_url }}" data-bell-read>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
-  <button type="submit" class="nv-bell-read-all">{{ __("Mark all as read", lang=lang) }}</button>
+  {{ nv.button(label=__("Mark all as read", lang=lang), icon="check-check", variant="ghost", color="gray", size="sm", type="submit", loading=false) }}
 </form>
