@@ -223,6 +223,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
+    /// Whether users may add records from a CSV file.
+    fn imports(&self) -> bool;
 
     /// What another table's columns of relations to this resource's model show, for a download:
     /// the records the user of `request` sees, by their value in `owner` (the key by default),

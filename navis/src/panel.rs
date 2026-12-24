@@ -9,7 +9,7 @@ use laravel::config::session::Driver;
 use laravel::config::{Config, Env};
 use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::time::Weekday;
 use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::value::{Kwargs, Rest, Value};
@@ -1469,6 +1469,13 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             route.post("/fields/{field}/{action}", routes::new_field_action::<U>);
                             route.post("/{key}/fields/{field}/{action}", routes::record_field_action::<U>);
                             route.get("/create", routes::create::<U>);
+                            route.get("/import", routes::import_file::<U>);
+                            route
+                                .post("/import", routes::import_upload::<U>)
+                                .middleware(LimitUploads::megabytes(crate::import::file::MOST_MEGABYTES));
+                            route.get("/import/example", routes::import_example::<U>);
+                            route.get("/import/{id}", routes::import_columns::<U>);
+                            route.post("/import/{id}", routes::import_choose::<U>);
                             route.get("/export", routes::export::<U>);
                             route.post("/export", routes::export_selected::<U>);
                             let form = route.post("/", routes::store::<U>);

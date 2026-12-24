@@ -346,6 +346,28 @@ impl<M: TableOf, C: Cursor> Table<M, C> {
     }
 }
 
+impl<M: Model, C: Cursor> Table<M, C> {
+    /// An "Import" button in the toolbar, for whoever may create the resource's records: a CSV file
+    /// is read, its columns are matched to the fields of the resource's form, and each row goes
+    /// through the form's input struct, as a form typed by hand does.
+    ///
+    /// ```ignore
+    /// table.export_csv().import_csv(Import::new())
+    /// ```
+    ///
+    /// The file may be in UTF-8, UTF-16 or a Windows encoding, with commas, semicolons, tabs or
+    /// vertical bars: both are guessed, and the user may change them. A field of files, of several
+    /// values or of rows isn't filled from a file.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the resource has no form for a new record.
+    #[must_use]
+    pub fn import_csv(self, import: crate::import::Import) -> Table<M, C::Settled> {
+        self.setting(|table| table.import = Some(import))
+    }
+}
+
 impl<M: TableRow> TableSpec<M> {
     #[track_caller]
     fn filter<X: FilterOf<M, K>, K>(mut self, column: X) -> Self {

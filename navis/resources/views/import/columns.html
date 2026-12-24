@@ -1,0 +1,43 @@
+{#- The second page of an import: which column of the file goes to which field. A change of a choice
+    is sent at once and the form comes back as it is then; without the script "Update" sends it. -#}
+{% extends "navis::page" %}
+{% import "navis::components" as nv %}
+{% block page %}
+<form class="nv-import" id="nv-import" method="post" action="{{ columns_url }}" hx-boost="false" hx-post="{{ columns_url }}" hx-trigger="change" hx-target="#nv-import" hx-select="#nv-import" hx-swap="morph:outerHTML" hx-push-url="false">
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <div class="nv-import-file">
+    <div><strong>{{ file_name }}</strong>{% if rows %}<span>{{ __("Rows: :count", count=rows) }}</span>{% endif %}</div>
+    <label for="nv-import-encoding">{{ __("Encoding") }}{{ nv.select(name="encoding", id="nv-import-encoding", options=encodings, value=encoding) }}</label>
+    <label for="nv-import-separator">{{ __("Separator") }}{{ nv.select(name="separator", id="nv-import-separator", options=separators, value=separator) }}</label>
+  </div>
+  {%- if problem %}
+  {{ nv.callout(heading=problem, color="danger") }}
+  {%- endif %}
+  {%- if fields %}
+  <table class="nv-import-columns">
+    <thead><tr><th scope="col">{{ __("Field") }}</th><th scope="col">{{ __("Column of the file") }}</th><th scope="col">{{ __("First values") }}</th></tr></thead>
+    <tbody>
+      {%- for field in fields %}
+      {%- set id = "nv-import-" ~ field.name %}
+      <tr>
+        <th scope="row"><label for="{{ id }}">{{ field.label }}{% if field.required %}<span class="nv-required" aria-hidden="true">*</span>{% endif %}</label></th>
+        <td>
+          {{ nv.select(name="columns[" ~ field.name ~ "]", id=id, options=options, value=field.column, placeholder=__("Not in the file"), invalid=field.missing, described_by=id ~ "-error" if field.missing else none) }}
+          {%- if field.missing %}<p class="nv-import-missing" id="{{ id }}-error">{{ __("Choose its column: this field is required.") }}</p>{% endif %}
+        </td>
+        <td class="nv-import-samples">{% for sample in field.samples %}<span>{{ sample }}</span>{% endfor %}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- endif %}
+  {%- if unused %}
+  <p class="nv-import-note">{{ __("Columns nothing is taken from: :columns", columns=unused) }}</p>
+  {%- endif %}
+  <div class="nv-import-buttons">
+    {{ nv.button(label=__("Next"), type="submit", disabled=not fields, attrs={"name": "_next", "value": "1"}) }}
+    {{ nv.button(label=__("Update"), type="submit", variant="outlined", color="gray", class="nv-import-update") }}
+    {{ nv.button(label=__("Another file"), href=import_url, variant="outlined", color="gray") }}
+  </div>
+</form>
+{% endblock page %}

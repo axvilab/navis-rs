@@ -748,6 +748,34 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 }
 /* The user menu grows within the window, and its list of languages gives way on a short one,
    so Sign out stays in sight with the list unfolded. */
+/* Importing a file: the file, then its columns. */
+.nv-import { display: grid; gap: calc(var(--gap) * 1.5); max-width: 60rem; }
+.nv-import p { margin: 0; }
+.nv-import-note { color: var(--nv-muted); }
+.nv-import-note a { color: inherit; }
+.nv-import-buttons { display: flex; flex-wrap: wrap; gap: var(--gap); }
+[data-script] .nv-import-update { display: none; }
+.nv-import-file { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap) calc(var(--gap) * 1.5); }
+.nv-import-file > div { display: grid; flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.nv-import-file > div span, .nv-import-file label { color: var(--nv-muted); font-size: 0.9em; }
+.nv-import-file label { display: grid; gap: var(--nv-space-1); min-width: 10rem; }
+.nv-import-columns { width: 100%; border-collapse: collapse; }
+.nv-import-columns :is(th, td) { padding: calc(var(--py, 0.5rem) + 0.1rem) var(--gap) calc(var(--py, 0.5rem) + 0.1rem) 0; border-bottom: 1px solid var(--nv-line); text-align: start; vertical-align: middle; }
+.nv-import-columns thead th { color: var(--nv-muted); font-weight: 500; }
+.nv-import-columns tbody th { font-weight: 600; }
+.nv-import-columns td:nth-child(2) { width: 18rem; }
+.nv-import-missing { margin-top: var(--nv-space-1); color: var(--nv-danger-fg); font-size: 0.9em; }
+.nv-import-samples { color: var(--nv-muted); }
+.nv-import-samples span { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.nv-import-samples span + span::before { content: "·"; margin-inline: 0.4rem; }
+@media (max-width: 40rem) {
+  .nv-import-columns, .nv-import-columns :is(tbody, tr, th, td) { display: block; width: auto; }
+  .nv-import-columns thead { display: none; }
+  .nv-import-columns tr { padding-block: var(--gap); border-bottom: 1px solid var(--nv-line); }
+  .nv-import-columns :is(th, td) { padding: 0 0 var(--nv-space-2); border: 0; }
+  .nv-import-columns td:nth-child(2) { width: auto; }
+}
+
 /* The bell, its list, and the page of all the notices kept for the user. */
 .nv-bell-button {
   position: relative;
