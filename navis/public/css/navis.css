@@ -1367,10 +1367,12 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding: var(--nv-space-7);
   pointer-events: none;
 }
-/* Under the top bar, so a notification never covers the search or the user's menu. In the middle
-   by default: in the corner it would cover the buttons of the page's header, of a table's bar and
-   of its rows, and one that stays, such as a batch's progress, would keep them covered. */
+/* Under the top bar, clear of the search and the user's menu. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
+/* In the corner at the end it's over the top bar: under it are the buttons of the page's header. It's
+   as wide as what it says, so a short word leaves the search free. */
+.nv-notifications[data-position="top-end"] { top: 0; padding-block: var(--nv-space-4); justify-items: end; }
+.nv-notifications[data-position="top-end"] > .nv-notification { width: max-content; min-width: 11rem; max-width: 100%; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
 /* Above the buttons a dialog, a drawer or a page keeps at its foot. */
 html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-position^="bottom"] {
@@ -1425,7 +1427,8 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
    heading and its buttons. The page gets room to scroll its last rows clear of it. */
 @media (max-width: 79.99rem) {
   .nv-notifications[data-narrow-foot][data-position] { top: auto; bottom: var(--nv-keyboard, 0); align-content: end; }
-  .nv-notifications[data-narrow-foot] .nv-notification { animation-name: nv-notification-up; }
+  .nv-notifications[data-narrow-foot][data-position] { justify-items: stretch; }
+  .nv-notifications[data-narrow-foot][data-position] > .nv-notification { width: auto; animation-name: nv-notification-up; }
   html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-narrow-foot] {
     bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
   }
