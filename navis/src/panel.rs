@@ -537,9 +537,8 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// Where notices pop up: by default in the top corner at the end, over the top bar and clear of
-    /// the buttons of the page and of its table, and at the foot of a window narrower than 80rem (a
-    /// tablet, a phone). A position given here holds in every window.
+    /// Where notices pop up: by default in the top corner at the end, over the top bar, and at
+    /// the foot of a window narrower than 80rem (a tablet, a phone). A position given here holds in every window.
     ///
     /// ```ignore
     /// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)

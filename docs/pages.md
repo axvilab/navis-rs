@@ -757,8 +757,8 @@ Its title, its link's text and its buttons' labels are translated; its body is f
 as written, so `cx.text(..)` translates it when it is words of yours. Good news closes after six
 seconds; bad news and a notice with buttons stay until they are closed or another page opens,
 unless the notice says `.closes_after(..)` or `.stays_open()`. Without the script the notices
-show as callouts above the page. Notices pop up in the top corner at the end, clear of the page's
-buttons, and at the foot of a narrow window, such as a phone's. The panel sets another place, and how
+show as callouts above the page. Notices pop up in the top corner at the end, over the top bar,
+and at the foot of a narrow window, such as a phone's. A tall one reaches the page's buttons under the bar. The panel sets another place, and how
 long good news stays: `.notice_position(NoticePosition::BottomEnd)` and
 `.notices_close_after(Duration::from_secs(5))`.
 
@@ -791,12 +791,13 @@ for manager in &managers {
 ```
 
 - The bell shows how many the user hasn't read. The number is new on every page, and every 30 seconds
-  while one is open and in sight.
+  while one is open and in sight and the user has done something in it in the last ten minutes.
 - Its list has the latest eight; "All notifications" is a page of all of them, and what the bell leads
-  to without the script. A click on a notice marks it as read and goes where its link leads.
+  to without the script. A click on a notice with a link marks it as read and goes where the link leads;
+  the dot marks one as read and stays.
 - A notice is its user's only: nobody else can open it or mark it.
-- Its title and its link's text are translated for whoever reads it. How long it stays open and
-  `.progress(..)` are for a notice that pops up, and don't matter here.
+- Its title and its link's text are translated for whoever reads it. How long it stays open is for
+  a notice that pops up, and doesn't matter here. One that follows a batch with `.progress(..)` can't be kept.
 - A notice that was read is kept for 30 days, one that wasn't for 90. The old ones go when a new one
   is kept for the same user.
 

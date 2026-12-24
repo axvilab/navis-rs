@@ -164,7 +164,18 @@ async fn older_notices_are_on_the_next_page() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_see("Notice 1.")
-        .assert_dont_see("before=");
+        .assert_see("name=\"back\" value=\"/admin/_notices?before=2\"");
+    // Marked as read there, the same page comes back; another site's address doesn't.
+    for (back, to) in [
+        ("/admin/_notices?before=2", "/admin/_notices?before=2"),
+        ("https://example.com/admin", "/admin/_notices"),
+    ] {
+        app.post("/admin/_notices/read")
+            .acting_as(&admin)
+            .form([("id", "1"), ("back", back)])
+            .await
+            .assert_redirect_to(to);
+    }
     Ok(())
 }
 
