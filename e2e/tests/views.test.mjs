@@ -81,7 +81,7 @@ it('a list opens with the view chosen for it, and is left for the whole list', a
   await until(...shows('Newest'))
   await click(menu)
   await click('.nv-views-form [value=open_with]')
-  await page.waitForSelector('.nv-views-first')
+  await page.waitForSelector('.nv-views-mark')
   // From another page, by the menu.
   await open('/admin/harbors')
   await click('.nv-sidebar a[href$="/admin/towns"]')
@@ -103,7 +103,21 @@ it('a list opens with the view chosen for it, and is left for the whole list', a
   await until(...shows('Newest'))
   await click(menu)
   await click('.nv-views-form [value=open_without]')
-  await until(() => !document.querySelector('.nv-views-first'))
+  await until(() => !document.querySelector('.nv-views-mark'))
   await open('/admin/towns')
   await until(...shows('Saved views'))
+})
+
+it('a view is shared with everyone, and not any more', async ({ page, open, click, type, until }) => {
+  await open('/admin/trips')
+  await click(menu)
+  await type('[data-new-view] [name=name]', 'For all')
+  await click('[data-new-view] button[type=submit]')
+  await until(...shows('For all'))
+  const marks = () => page.$$eval('.nv-views-mark', found => found.map(one => one.textContent))
+  for (const [what, then] of [['share', ['Shared']], ['unshare', []]]) {
+    await click(menu)
+    await Promise.all([page.waitForNavigation(), click(`.nv-views-form [value=${what}]`)])
+    assert.deepEqual(await marks(), then)
+  }
 })

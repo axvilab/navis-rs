@@ -36,7 +36,7 @@ pub(crate) async fn list<U: PanelUser>(
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let views = views_for(&state, &visit, &request, resource.as_ref()).await;
     let cx = ViewContext {
-        opens_with_view: views.iter().flatten().any(|view| view.is_default),
+        opens_with_view: opens_with_view(&visit, views.as_deref().unwrap_or_default())?,
         ..visit.table_context(&state, &url, &plural, &choices)
     };
     let table = resource.list(&request, &asked, &cx).await?;
@@ -93,7 +93,10 @@ pub(crate) async fn list<U: PanelUser>(
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
-    data["views"] = views.map_or(Value::Null, |views| views_menu(&state, &request, &slug, &views, &here));
+    data["views"] = match &views {
+        Some(views) => views_menu(&state, &visit, &request, (&slug, &here), views)?,
+        None => Value::Null,
+    };
     place_blocks(
         &state,
         &visit,

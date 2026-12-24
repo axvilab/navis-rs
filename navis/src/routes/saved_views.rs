@@ -80,30 +80,56 @@ fn shown_as(state: &State, request: &Request, slug: &str, view: SavedView) -> la
     Ok(with_columns(response, state, slug, view.columns))
 }
 
-/// What the list's page draws of the user's `views`, for a list shown at the address `here`.
-pub(super) fn views_menu(state: &State, request: &Request, slug: &str, views: &[SavedView], here: &str) -> Value {
+/// Whether one of `views` is what the user has the list open with.
+pub(super) fn opens_with_view<U: PanelUser>(visit: &Visit<U>, views: &[SavedView]) -> laravel::Result<bool> {
+    let user = crate::bell::key_of(visit.user.as_ref())?;
+    Ok(views.iter().any(|view| view.is_default && view.user_key == user))
+}
+
+/// Whether the user may share views of the lists.
+fn may_share<U: PanelUser>(state: &State, visit: &Visit<U>) -> bool {
+    let may = state.0.share_views.as_ref();
+    may.is_some_and(|may| may(visit.user.as_ref()))
+}
+
+/// What the list's page draws of `views`, for a list shown at the address `here`.
+pub(super) fn views_menu<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    (slug, here): (&str, &str),
+    views: &[SavedView],
+) -> laravel::Result<Value> {
+    let user = crate::bell::key_of(visit.user.as_ref())?;
+    let shares = may_share(state, visit);
     let shown = ListState::from_address(here);
-    let open = views.iter().find(|view| Some(view.id) == shown.view);
     let url = state.0.url(&format!("/{slug}/_views"));
-    let changed = |view: &SavedView| {
-        view.state != shown.kept() || Choices::parse(view.columns.as_deref()) != columns_now(request, slug)
-    };
-    serde_json::json!({
-        "url": url,
-        "open": open.map(|view| serde_json::json!({
-            "name": view.name,
-            "url": format!("{url}/{}", view.id),
-            "changed": changed(view),
-            "first": view.is_default,
-        })),
-        "all": views.iter().map(|view| serde_json::json!({
+    let item = |view: &SavedView| {
+        serde_json::json!({
             "name": view.name,
             "url": format!("{url}/{}", view.id),
             "open": Some(view.id) == shown.view,
-            "first": view.is_default,
-        })).collect::<Vec<_>>(),
+            "own": view.user_key == user,
+            "first": view.user_key == user && view.is_default,
+            "shared": view.is_shared,
+        })
+    };
+    let open = views.iter().find(|view| Some(view.id) == shown.view).map(|view| {
+        let mut open = item(view);
+        let columns = Choices::parse(view.columns.as_deref());
+        open["changed"] = Value::from(view.state != shown.kept() || columns != columns_now(request, slug));
+        open["may_change"] = Value::from(view.user_key == user || shares);
+        open["may_share"] = Value::from(shares || view.is_shared);
+        open
+    });
+    let (own, shared): (Vec<&SavedView>, Vec<_>) = views.iter().partition(|view| view.user_key == user);
+    Ok(serde_json::json!({
+        "url": url,
+        "open": open,
+        "own": own.into_iter().map(item).collect::<Vec<_>>(),
+        "shared": shared.into_iter().map(item).collect::<Vec<_>>(),
         "longest": LONGEST_NAME,
-    })
+    }))
 }
 
 /// The resource at `slug`, when its list has views and the user sees it.
@@ -133,7 +159,8 @@ pub(crate) async fn open_view<U: PanelUser>(
     };
     viewed(&state, &visit, &slug)?;
     let id = id_of(&id)?;
-    let Some(view) = saved_views::find(visit.user.as_ref(), &slug, id).await? else {
+    let views = saved_views::list(visit.user.as_ref(), &slug).await?;
+    let Some(view) = views.into_iter().find(|view| view.id == id) else {
         return Err(laravel::abort(404));
     };
     shown_as(&state, &request, &slug, view)
@@ -181,7 +208,9 @@ pub(crate) async fn save_view<U: PanelUser>(
     };
     viewed(&state, &visit, &slug)?;
     let user = visit.user.as_ref();
-    let views = saved_views::list(user, &slug).await?;
+    let key = crate::bell::key_of(user)?;
+    let mut views = saved_views::list(user, &slug).await?;
+    views.retain(|view| view.user_key == key);
     let refuse = |why| refused(&state, &visit, &request, &slug, &sent, why);
     let name = match name_of(&sent, &views, None) {
         Ok(name) => name,
@@ -200,7 +229,7 @@ pub(crate) async fn save_view<U: PanelUser>(
 }
 
 /// `POST {panel}/{resource}/_views/{id}`: renames the view, has it keep the list as it is shown now,
-/// deletes it, or has the list open with it.
+/// deletes it, shares it, or has the list open with it.
 pub(crate) async fn change_view<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -215,22 +244,35 @@ pub(crate) async fn change_view<U: PanelUser>(
     viewed(&state, &visit, &slug)?;
     let id = id_of(&id)?;
     let user = visit.user.as_ref();
-    let views = saved_views::list(user, &slug).await?;
-    if !views.iter().any(|view| view.id == id) {
+    let mut views = saved_views::list(user, &slug).await?;
+    let Some(view) = views.iter().find(|view| view.id == id).cloned() else {
         return Err(laravel::abort(404));
+    };
+    let own = view.user_key == crate::bell::key_of(user)?;
+    let shares = may_share(&state, &visit);
+    if !own && !shares {
+        return Err(laravel::abort(403));
     }
+    // A name is told apart from the others of the same user.
+    views.retain(|other| other.user_key == view.user_key);
     let list = state.0.url(&format!("/{slug}"));
+    // The list as it was shown, of no view any more.
+    let without = ListState {
+        view: None,
+        written_out: true,
+        ..sent.list()
+    };
     let open = format!("{list}/_views/{id}");
     let (said, next) = match sent.what.as_deref() {
         Some("delete") => {
-            saved_views::delete(user, &slug, id).await?;
-            ("The view is deleted", list)
+            saved_views::delete(id).await?;
+            ("The view is deleted", without.url(&list))
         }
         Some("save") => {
             let Some(shown) = sent.shown(&request, &slug)? else {
                 return refused(&state, &visit, &request, &slug, &sent, TOO_LONG).await;
             };
-            saved_views::replace(user, &slug, id, shown).await?;
+            saved_views::replace(id, shown).await?;
             ("The view is saved", open)
         }
         Some("rename") => {
@@ -238,17 +280,27 @@ pub(crate) async fn change_view<U: PanelUser>(
                 Ok(name) => name,
                 Err(why) => return refused(&state, &visit, &request, &slug, &sent, why).await,
             };
-            saved_views::rename(user, &slug, id, &name).await?;
+            saved_views::rename(id, &name).await?;
             // The list stays as it is, with changes nobody saved yet.
             ("The view is renamed", sent.list().url(&list))
         }
-        Some("open_with") => {
+        Some("open_with") if own => {
             saved_views::open_with(user, &slug, Some(id)).await?;
             ("The list opens with this view now", sent.list().url(&list))
         }
-        Some("open_without") => {
+        Some("open_without") if own => {
             saved_views::open_with(user, &slug, None).await?;
             ("The list opens without a view again", sent.list().url(&list))
+        }
+        Some("share") if shares => {
+            saved_views::share(id, true).await?;
+            ("Everyone who sees this list has the view now", sent.list().url(&list))
+        }
+        Some("unshare") => {
+            saved_views::share(id, false).await?;
+            // Somebody else's isn't here for this user any more.
+            let next = if own { sent.list() } else { without };
+            ("The view isn't shared any more", next.url(&list))
         }
         _ => return Err(laravel::abort(422)),
     };

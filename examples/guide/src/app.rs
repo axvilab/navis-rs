@@ -25,6 +25,8 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                         .await
                     })
                     .brand("Harbor Supplies")
+                    .saved_views()
+                    .share_views(|user| user.is_manager())
                     .translations(Language::En, include_str!("../lang/en.json")),
             );
         }))

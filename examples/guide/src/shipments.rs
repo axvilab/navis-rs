@@ -212,7 +212,7 @@ impl Resource for SteppedShipments {
     const IN_MENU: bool = false;
 
     fn table(table: Table<Shipment>) -> Table<Shipment> {
-        table.import_csv(Import::new())
+        table.import_csv(Import::new()).without_saved_views()
     }
 
     fn form(form: Form<Shipment>) -> Form<Shipment, impl Complete> {
