@@ -749,9 +749,9 @@ Its title, its link's text and its buttons' labels are translated; its body is f
 as written, so `cx.text(..)` translates it when it is words of yours. Good news closes after six
 seconds; bad news and a notice with buttons stay until they are closed or another page opens,
 unless the notice says `.closes_after(..)` or `.stays_open()`. Without the script the notices
-show as callouts above the page. Notices pop up in the middle under the top bar, clear of the
-search, the user's menu and the page's buttons, and at the foot of a narrow window, such
-as a phone's. The panel sets another place, and how long good news stays: `.notice_position(NoticePosition::TopEnd)` and
+show as callouts above the page. Notices pop up in the top corner at the end, clear of the page's
+buttons, and at the foot of a narrow window, such as a phone's. The panel sets another place, and how
+long good news stays: `.notice_position(NoticePosition::BottomEnd)` and
 `.notices_close_after(Duration::from_secs(5))`.
 
 ## Blocks on a resource's screens

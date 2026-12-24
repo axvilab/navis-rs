@@ -36,9 +36,9 @@ pub enum NoticePosition {
     /// The top corner on the start side.
     TopStart,
     /// The top, in the middle.
-    #[default]
     TopCenter,
     /// The top corner on the end side: on the right, in a language written left to right.
+    #[default]
     TopEnd,
     /// The bottom corner on the start side.
     BottomStart,
@@ -516,10 +516,9 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// Where notices pop up: by default in the middle under the top bar, clear of the search, the
-    /// user's menu and the buttons of the page and of its table, and at the foot of a window
-    /// narrower than 80rem (a tablet, a phone), where they would cover the page's heading. A
-    /// position given here holds in every window.
+    /// Where notices pop up: by default in the top corner at the end, over the top bar and clear of
+    /// the buttons of the page and of its table, and at the foot of a window narrower than 80rem (a
+    /// tablet, a phone). A position given here holds in every window.
     ///
     /// ```ignore
     /// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)

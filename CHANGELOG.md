@@ -6,6 +6,11 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Notices pop up in the top corner at the end, on the right in English, not in the middle over the list's search.
+  `.notice_position(NoticePosition::TopCenter)` on the panel puts them back.
+
 ## [0.12.1] - 2026-12-23
 
 ### Added
