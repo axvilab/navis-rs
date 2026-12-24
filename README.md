@@ -6,6 +6,7 @@
   <a href="https://crates.io/crates/navis"><img src="https://img.shields.io/crates/v/navis.svg" alt="crates.io"></a>
   <a href="https://docs.rs/navis"><img src="https://img.shields.io/docsrs/navis" alt="docs.rs"></a>
   <a href="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml"><img src="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/axvilab/navis-rs/badges/coverage.json" alt="Lines of Rust the tests run"></a>
   <a href="#license"><img src="https://img.shields.io/crates/l/navis.svg" alt="MIT or Apache-2.0"></a>
 </p>
 
@@ -32,6 +33,8 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
   enums, money takes an ISO 4217 currency: a typo doesn't compile.
 - **Strict by default.** Every page is sent with a strict Content-Security-Policy, every action is
   checked against the model's policy on the server, and the panel renders under strict templates.
+- **Tested as it is used.** Every change is checked on SQLite, PostgreSQL and MySQL, and the panel is
+  clicked through in Chrome: at a desktop's and a phone's width, and with JavaScript switched off.
 - **Twelve languages built in**, with the right plural forms and the language's own number and
   date formats.
 
@@ -177,6 +180,13 @@ one of them.
 
 **Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
 in chunks so large tables don't fill memory, or of the rows selected.
+
+**Import.** Records added and changed from a CSV file, each row through the resource's form, so its
+rules and policy hold. Every row is checked before anything is written, and the rows that weren't
+saved come back as a file that says why.
+
+**Saved views.** A list with its filters, order and columns under a name, opened again with one
+click. A user can have the list open with one of them, and those you allow share theirs with everyone.
 
 **Rows from elsewhere.** The same table over rows that aren't records: another database, an API, a
 file or a list in memory. You read a page of rows; the panel draws the search, filters, tabs, sort,

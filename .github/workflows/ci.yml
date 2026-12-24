@@ -70,6 +70,8 @@ jobs:
   # How much of the crate's code its tests run: the numbers are in the run's summary.
   coverage:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
@@ -84,6 +86,16 @@ jobs:
       - run: |
           cargo llvm-cov report --summary-only | tee coverage.txt
           { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # The number the README's badge shows, on a branch of its own.
+      - if: github.event_name == 'push'
+        run: |
+          covered=$(awk '$1 == "TOTAL" { print int($10) }' coverage.txt)
+          test "$covered" -gt 0
+          git switch --orphan badges
+          echo "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"$covered%\",\"color\":\"green\"}" > coverage.json
+          git add coverage.json
+          git -c user.name=AxVi -c user.email=axvi.dev@gmail.com commit -m "Coverage: $covered%"
+          git push --force origin badges
 
   # The panel in a browser: Chrome is on the runner already.
   e2e:
