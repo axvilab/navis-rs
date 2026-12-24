@@ -1,5 +1,5 @@
 //! The views users save of the lists: a name, what the list's address says, and the columns shown.
-//! Everything here is asked for one user's own views.
+//! A user has their own, and sees those others share.
 
 use laravel::db::{self, Condition, col, values};
 
@@ -50,13 +50,17 @@ macro_rules! views_table {
 #[derive(Clone, Debug, db::FromRow)]
 pub(crate) struct SavedView {
     pub id: i64,
+    /// Whose it is.
+    pub user_key: String,
     pub name: String,
     /// The list's address without its page: `status=draft&sort=-price_cents`.
     pub state: String,
     /// The columns chosen, as their cookie keeps them; `None` for the table's own.
     pub columns: Option<String>,
-    /// The list opens with it.
+    /// The list opens with it for its user.
     pub is_default: bool,
+    /// Everyone who sees the list has it.
+    pub is_shared: bool,
 }
 
 /// What a view keeps of a list.
@@ -69,19 +73,12 @@ fn of<U: PanelUser>(user: &U, resource: &str) -> laravel::Result<Condition> {
     Ok(col("user_key").eq(crate::bell::key_of(user)?) & col("resource").eq(resource.to_owned()))
 }
 
-/// The user's views of the list, by name.
+/// The user's own views of the list and those shared with them, by name.
 pub(crate) async fn list<U: PanelUser>(user: &U, resource: &str) -> laravel::Result<Vec<SavedView>> {
-    let mut views: Vec<SavedView> = db::table(TABLE).filter(of(user, resource)?).get().await?;
+    let shared = col("resource").eq(resource.to_owned()) & col("is_shared").eq(true);
+    let mut views: Vec<SavedView> = db::table(TABLE).filter(of(user, resource)? | shared).get().await?;
     views.sort_by_key(|view| (view.name.to_lowercase(), view.id));
     Ok(views)
-}
-
-pub(crate) async fn find<U: PanelUser>(user: &U, resource: &str, id: i64) -> laravel::Result<Option<SavedView>> {
-    db::table(TABLE)
-        .filter(of(user, resource)?)
-        .filter(col("id").eq(id))
-        .first()
-        .await
 }
 
 /// The view the user has the list open with.
@@ -128,30 +125,39 @@ pub(crate) async fn save<U: PanelUser>(user: &U, resource: &str, name: &str, sho
         .await
 }
 
-pub(crate) async fn rename<U: PanelUser>(user: &U, resource: &str, id: i64, name: &str) -> laravel::Result<()> {
-    let changed = values! { name: name.to_owned(), updated_at: laravel::now().timestamp() };
-    let view = db::table(TABLE).filter(of(user, resource)?).filter(col("id").eq(id));
-    view.update(changed).await?;
+/// Writes `changed` into the view `id`; whether the user may is asked before.
+async fn change(id: i64, changed: db::Values) -> laravel::Result<()> {
+    db::table(TABLE).filter(col("id").eq(id)).update(changed).await?;
     Ok(())
 }
 
+pub(crate) async fn rename(id: i64, name: &str) -> laravel::Result<()> {
+    change(
+        id,
+        values! { name: name.to_owned(), updated_at: laravel::now().timestamp() },
+    )
+    .await
+}
+
 /// Has the view keep the list as it is shown now.
-pub(crate) async fn replace<U: PanelUser>(user: &U, resource: &str, id: i64, shown: Shown) -> laravel::Result<()> {
+pub(crate) async fn replace(id: i64, shown: Shown) -> laravel::Result<()> {
     let changed = values! {
         state: shown.state,
         columns: shown.columns,
         updated_at: laravel::now().timestamp(),
     };
-    let view = db::table(TABLE).filter(of(user, resource)?).filter(col("id").eq(id));
-    view.update(changed).await?;
-    Ok(())
+    change(id, changed).await
 }
 
-pub(crate) async fn delete<U: PanelUser>(user: &U, resource: &str, id: i64) -> laravel::Result<()> {
-    db::table(TABLE)
-        .filter(of(user, resource)?)
-        .filter(col("id").eq(id))
-        .delete()
-        .await?;
+pub(crate) async fn share(id: i64, shared: bool) -> laravel::Result<()> {
+    change(
+        id,
+        values! { is_shared: shared, updated_at: laravel::now().timestamp() },
+    )
+    .await
+}
+
+pub(crate) async fn delete(id: i64) -> laravel::Result<()> {
+    db::table(TABLE).filter(col("id").eq(id)).delete().await?;
     Ok(())
 }

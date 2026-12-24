@@ -111,6 +111,9 @@ impl Density {
 /// colour, since Navis is Latin for "ship".
 pub(crate) const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M16.5 6v15'/><path d='M16.5 7c5.2 2.6 7.5 7 7.5 14h-7.5'/><path d='M13.5 11.5c-2.9 2.2-4.6 5.4-5 9.5h5'/><path d='M6 24.5c3.3 2.3 16.7 2.3 20 0'/></g></svg>";
 
+/// What the application says of a user of its panel's type.
+pub(crate) type UserCheck = Arc<dyn Fn(&dyn std::any::Any) -> bool + Send + Sync>;
+
 /// What every request of the panel reads.
 pub(crate) struct Settings {
     /// The panel's path, such as `/admin`, or empty for a panel at the root of its host. Build
@@ -149,6 +152,8 @@ pub(crate) struct Settings {
     pub bell: bool,
     /// Users save views of the lists.
     pub saved_views: bool,
+    /// Which users share theirs with everyone.
+    pub share_views: Option<UserCheck>,
     /// The day the calendar's weeks start on, whatever the language says.
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
@@ -262,6 +267,7 @@ pub struct Panel<U> {
     chip_values: usize,
     bell: bool,
     saved_views: bool,
+    share_views: Option<UserCheck>,
     first_day: Option<Weekday>,
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
@@ -385,6 +391,7 @@ impl<U: PanelUser> Panel<U> {
             chip_values: 2,
             bell: false,
             saved_views: false,
+            share_views: None,
             first_day: None,
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
@@ -554,6 +561,20 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub const fn saved_views(mut self) -> Self {
         self.saved_views = true;
+        self
+    }
+
+    /// [Saved views](Self::saved_views) that the users `may` says yes of can share: everyone who sees
+    /// the list then opens them from its menu, with what they are allowed to see. A shared view is
+    /// changed and deleted by its user, and by those who may share.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().share_views(|user| user.is_admin)
+    /// ```
+    #[must_use]
+    pub fn share_views(mut self, may: impl Fn(&U) -> bool + Send + Sync + 'static) -> Self {
+        self.saved_views = true;
+        self.share_views = Some(Arc::new(move |user| user.downcast_ref().is_some_and(&may)));
         self
     }
 
@@ -1230,6 +1251,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             chip_values: self.chip_values,
             bell: self.bell,
             saved_views: self.saved_views,
+            share_views: self.share_views.clone(),
             first_day: self.first_day,
             form_columns: self.form_columns,
             related_layout: self.related_layout,

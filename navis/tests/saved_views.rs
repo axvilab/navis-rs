@@ -43,7 +43,7 @@ mod views_table {
 }
 
 async fn shop(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
-    let (app, admin, mut other) = app_with(connection, |panel| panel.saved_views()).await?;
+    let (app, admin, mut other) = app_with(connection, |panel| panel.share_views(|user| user.id == 1)).await?;
     app.scope(async || {
         other.update().is_admin(true).await?;
         laravel::db::transaction(async |tx| views_table::migrate(tx).await).await
@@ -133,9 +133,11 @@ async fn a_view_is_renamed_and_deleted(connection: ConnectionConfig) -> laravel:
         .assert_redirect();
     let page = list().await;
     assert!(page.contains(">A to Z</span>") && !page.contains("By name"));
-    change(&app, &admin, &view, &[("_do", "delete")])
+    // The list stays as it was shown.
+    let shown = "/admin/products?view=1&sort=name";
+    change(&app, &admin, &view, &[("_do", "delete"), ("_list", shown)])
         .await
-        .assert_redirect_to("/admin/products");
+        .assert_redirect_to("/admin/products?sort=name");
     assert!(!list().await.contains("A to Z"));
     app.get(&view).acting_as(&admin).await.assert_not_found();
     Ok(())
@@ -160,7 +162,7 @@ async fn a_list_opens_with_the_view_chosen(connection: ConnectionConfig) -> lara
     assert!(to.contains("sort=-name") && to.contains("view=2"), "{to}");
     assert_eq!(opened(&other, "/admin/products").await, None);
     let page = app.get(&to).acting_as(&admin).await.assert_ok().text().to_string();
-    assert_eq!(page.matches("nv-views-first").count(), 1);
+    assert_eq!(page.matches("nv-views-mark").count(), 1);
 
     // An address that says something of the list is what it says, and the plain list is still there,
     // with its links leading to it.
@@ -193,6 +195,57 @@ async fn a_list_opens_with_the_view_chosen(connection: ConnectionConfig) -> lara
     Ok(())
 }
 
+async fn a_view_is_shared_with_everyone(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, other) = shop(connection).await?;
+    let view = save(&app, &admin, "/admin/products?tab=drafts", "To finish").await;
+    let list = async |user: &User| app.get("/admin/products").acting_as(user).await.text().to_string();
+    // Only those who may share do.
+    let own = save(&app, &other, "/admin/products?sort=name", "By name").await;
+    change(&app, &other, &own, &[("_do", "share")])
+        .await
+        .assert_unprocessable();
+    let page = app.get(&own).acting_as(&other).await;
+    let page = page.header("location").expect("the list").to_owned();
+    app.get(&page)
+        .acting_as(&other)
+        .await
+        .assert_dont_see("Share with everyone");
+
+    change(&app, &admin, &view, &[("_do", "open_with")])
+        .await
+        .assert_redirect();
+    change(&app, &admin, &view, &[("_do", "share")]).await.assert_redirect();
+    let seen = list(&other).await;
+    assert!(
+        seen.contains("Shared with you") && seen.contains(">To finish</span>"),
+        "{seen}"
+    );
+    // Its user has the list open with it, and nobody else.
+    assert!(!seen.contains("nv-views-mark"));
+    let opened = app.get(&view).acting_as(&other).await;
+    let to = opened.header("location").expect("the list").to_owned();
+    assert!(to.contains("tab=drafts"), "{to}");
+    app.get(&to)
+        .acting_as(&other)
+        .await
+        .assert_ok()
+        .assert_dont_see("Rename or delete this view")
+        .assert_dont_see("Stop sharing");
+    for what in ["save", "rename", "delete", "unshare", "open_with"] {
+        let answer = change(&app, &other, &view, &[("_do", what), ("name", "Mine now")]).await;
+        answer.assert_forbidden();
+    }
+    // A name of somebody else's may be used too.
+    save(&app, &other, "/admin/products", "To finish").await;
+
+    change(&app, &admin, &view, &[("_do", "unshare")])
+        .await
+        .assert_redirect();
+    assert!(!list(&other).await.contains("Shared with you"));
+    app.get(&view).acting_as(&other).await.assert_not_found();
+    Ok(())
+}
+
 async fn a_list_may_have_none(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = shop(connection).await?;
     app.get("/admin/products")
@@ -216,5 +269,6 @@ on_each_database! {
     a_view_opens_as_it_was_kept => "navis_views_open",
     a_view_is_renamed_and_deleted => "navis_views_rename",
     a_list_opens_with_the_view_chosen => "navis_views_default",
+    a_view_is_shared_with_everyone => "navis_views_shared",
     a_list_may_have_none => "navis_views_none",
 }

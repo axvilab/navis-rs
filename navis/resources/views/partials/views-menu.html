@@ -2,24 +2,38 @@
 {#- The views the user saved of the list, behind one button that says which is open. Links and
     forms, so it works without the script. -#}
 {%- set open = views.open %}
+{%- macro item(view) %}
+    <li><a class="nv-dd-item" href="{{ view.url }}" hx-boost="false"{% if view.open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ view.name }}</span>
+      {%- if view.first %}<span class="nv-views-mark">{{ __("Opens first") }}</span>{% endif %}
+      {%- if view.shared and view.own %}<span class="nv-views-mark">{{ __("Shared") }}</span>{% endif %}</a></li>
+{%- endmacro %}
 {%- set views_trigger %}{{ nv.button(label=open.name if open else __("Saved views"), icon="bookmark", variant="outlined", color="primary" if open else "gray", loading=false, summary=true, labeled_from="md", attrs={"data-views-button": "", "data-changed": ""} if open and open.changed else {"data-views-button": ""}) }}{% if open and open.changed %}<span class="nv-visually-hidden">{{ __("Changed") }}</span>{% endif %}{% endset %}
 {%- call nv.dropdown(label=__("Saved views"), trigger=views_trigger, placement="bottom-start", role="dialog", width="18rem", max_height="70vh", id=own_id ~ "views-menu") %}
 <div class="nv-views">
   <div class="nv-dd-header"><span>{{ __("Saved views") }}</span></div>
   <ul class="nv-views-list">
     <li><a class="nv-dd-item" href="{{ list_url }}?page=1" hx-boost="false"{% if not open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ __("Everything") }}</span></a></li>
-    {%- for view in views.all %}
-    <li><a class="nv-dd-item" href="{{ view.url }}" hx-boost="false"{% if view.open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ view.name }}</span>{% if view.first %}<span class="nv-views-first">{{ __("Opens first") }}</span>{% endif %}</a></li>
-    {%- endfor %}
+    {%- for view in views.own %}{{ item(view) }}{% endfor %}
   </ul>
-  {%- if open %}
+  {%- if views.shared %}
+  <div class="nv-dd-header"><span>{{ __("Shared with you") }}</span></div>
+  <ul class="nv-views-list">
+    {%- for view in views.shared %}{{ item(view) }}{% endfor %}
+  </ul>
+  {%- endif %}
+  {%- if open and open.may_change %}
   <form class="nv-views-form" method="post" action="{{ open.url }}" hx-boost="false">
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
     <input type="hidden" name="_list" value="{{ table.here_url }}">
     {%- if open.changed %}
     {{ nv.button(label=__("Save the changes"), type="submit", size="sm", attrs={"name": "_do", "value": "save"}) }}
     {%- endif %}
+    {%- if open.own %}
     {{ nv.button(label=__("Don't open the list with this view") if open.first else __("Open the list with this view"), type="submit", size="sm", variant="outlined", color="gray", attrs={"name": "_do", "value": "open_without" if open.first else "open_with"}) }}
+    {%- endif %}
+    {%- if open.may_share %}
+    {{ nv.button(label=__("Stop sharing") if open.shared else __("Share with everyone"), type="submit", size="sm", variant="outlined", color="gray", attrs={"name": "_do", "value": "unshare" if open.shared else "share"}) }}
+    {%- endif %}
   </form>
   {%- endif %}
   <form class="nv-views-form" data-new-view method="post" action="{{ views.url }}" hx-boost="false">
@@ -31,7 +45,7 @@
       {{ nv.button(label=__("Save"), type="submit", variant="outlined" if open and open.changed else "solid", color="gray" if open and open.changed else "primary") }}
     </div>
   </form>
-  {%- if open %}
+  {%- if open and open.may_change %}
   <details class="nv-views-more">
     <summary>{{ __("Rename or delete this view") }}</summary>
     <form class="nv-views-form" method="post" action="{{ open.url }}" hx-boost="false">

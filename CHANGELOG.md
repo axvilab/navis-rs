@@ -13,8 +13,9 @@ All notable changes to Navis are written down here. The format follows
   saved come back as a file that says why. `Import::new().match_by(Product::sku)` changes the records there are, and
   `.update_only()` adds none.
 - `Panel::saved_views()`: a list with its tab, search, filters, order, groups, page size and columns saved under a name
-  and opened again with one click. Each user has their own. Needs a migration with `navis::views_table!();`;
-  `Table::without_saved_views()` leaves out one list.
+  and opened again with one click. Each user has their own, and may have the list open with one of them.
+  `Panel::share_views(|user| user.is_admin)` lets some users share theirs with everyone. Needs a migration with
+  `navis::views_table!();`; `Table::without_saved_views()` leaves out one list.
 
 ### Changed
 
