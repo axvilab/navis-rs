@@ -237,18 +237,29 @@ fn field(text: &str) -> String {
     }
 }
 
+/// Whether a spreadsheet would run `text` as a formula.
+fn runs(text: &str) -> bool {
+    text.starts_with(['=', '+', '-', '@', '\t', '\r'])
+}
+
+/// A cell of a file someone sent, as it goes back to them: what a spreadsheet would run starts with
+/// `'`, but a number below zero stays one.
+pub(crate) fn never_a_formula(cell: &str) -> String {
+    let number = |rest: &str| rest.starts_with(|c: char| c.is_ascii_digit());
+    if runs(cell) && !cell.strip_prefix(['-', '+']).is_some_and(number) {
+        format!("'{cell}")
+    } else {
+        cell.to_owned()
+    }
+}
+
 /// A value as the file writes it: raw, for a spreadsheet to compute with. Text that a
 /// spreadsheet would run as a formula starts with `'`.
 fn value_text(value: Option<CellValue>, minor_digits: Option<u32>) -> String {
     let text = match value {
         None => String::new(),
-        Some(CellValue::Text(text)) => {
-            if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-                format!("'{text}")
-            } else {
-                text
-            }
-        }
+        Some(CellValue::Text(text)) if runs(&text) => format!("'{text}"),
+        Some(CellValue::Text(text)) => text,
         Some(CellValue::Integer(amount)) if let Some(digits) = minor_digits => {
             crate::form::in_whole_units(amount, digits)
         }

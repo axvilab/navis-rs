@@ -109,13 +109,15 @@ it('a notice kept for the user waits in the bell', async on => {
   await open(list)
   await choose(on, 'Moor', 'Remind me')
   await until(...notice('Kept in the bell'))
-  await until(() => document.querySelector('[data-bell-count]').innerText === '1')
+  // Other tests keep notices for the same user meanwhile.
+  await until(() => Number(document.querySelector('[data-bell-count]').innerText) > 0)
   // The notice is still there, and doesn't cover the bell.
   await click('.nv-bell-button')
   await until(...shows('.nv-bell-item', 'Remember Moor'))
   assert.ok(await page.$('.nv-bell-item strong'), 'Markdown is drawn')
-  await click('.nv-bell-dot')
-  await until(() => document.querySelector('[data-bell-count]').hidden)
+  await page.evaluate(() => { [...document.querySelectorAll('.nv-bell-item')].find(one => one.innerText.includes('Remember Moor')).id = 'moor' })
+  await click('#moor .nv-bell-dot')
+  await until(() => [...document.querySelectorAll('.nv-bell-item')].find(one => one.innerText.includes('Remember Moor'))?.classList.contains('is-read'))
   assert.equal(await page.$eval('.nv-bell details', bell => bell.open), true)
 })
 

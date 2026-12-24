@@ -1,0 +1,16 @@
+{#- The rows of a file with something wrong, each with its line, its first value and why. -#}
+<table class="nv-import-wrong">
+  <thead><tr><th scope="col">{{ __("Line") }}</th><th scope="col">{{ named }}</th><th scope="col">{{ __("What is wrong") }}</th></tr></thead>
+  <tbody>
+    {%- for row in wrong_rows %}
+    <tr>
+      <td>{{ row.line }}</td>
+      <th scope="row">{{ row.name or "—" }}</th>
+      <td><ul>{% for problem in row.problems %}<li>{% if problem.field %}<strong>{{ problem.field }}:</strong> {% endif %}{{ problem.message }}</li>{% endfor %}</ul></td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- if listed %}
+<p class="nv-import-note">{{ __("The first :count are shown.", count=listed) }}</p>
+{%- endif %}

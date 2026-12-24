@@ -140,3 +140,59 @@ it('what is wrong fits a phone', { width: 390, height: 760, dark: true }, async 
   await page.waitForSelector('.nv-import-wrong', { visible: true })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 })
+
+const over = [() => document.querySelector('.nv-callout')?.innerText.includes('The import is over'), { timeout: 40000 }]
+const start = async ({ click, until }) => {
+  await until(() => document.querySelector('[name=_start]'))
+  await click('[name=_start]')
+}
+
+it('rows are saved, the wrong ones come back as a file, and put right they are imported too', async on => {
+  const { page, open, until, texts } = on
+  await toCheck(on, 'parcels', 'Code,Town\nZ-1,Town 007\nZ-2,Atlantis\nZ-3,town 009\n')
+  await until(() => document.querySelector('.nv-callout')?.innerText.includes('Ready to import: 2. To fix: 1.'))
+  await start(on)
+  await page.waitForFunction(...over)
+  assert.match(await page.$eval('.nv-callout', callout => callout.innerText), /Saved: 2\. Not saved: 1\./)
+  const file = await page.evaluate(() => fetch(document.querySelector('a[href$="/unsaved"]').href).then(answer => answer.text()))
+  assert.match(file, /Z-2,Atlantis,.*No record is called “Atlantis”/)
+
+  await toCheck(on, 'parcels', file.replace('Z-2,Atlantis', 'Z-2,Town 008'))
+  await start(on)
+  await page.waitForFunction(...over)
+  await open('/admin/parcels?search=Z-')
+  assert.deepEqual((await texts('tbody td[data-col=code]')).sort(), ['Z-1', 'Z-2', 'Z-3'])
+  assert.match((await texts('tbody tr')).join(), /Town 009/)
+})
+
+it('an import left in the middle goes on where it was, and tells of its end in the bell', async on => {
+  const { page, open, click, until } = on
+  const rows = Array.from({ length: 1800 }, (_, at) => `Y-${String(at).padStart(4, '0')},Town 010`)
+  await toCheck(on, 'parcels', `Code,Town\n${rows.join('\n')}\n`)
+  await page.waitForFunction(() => document.querySelector('[name=_start]'), { timeout: 40000 })
+  await click('[name=_start]')
+  await until(() => /\/write$/.test(location.pathname) && document.querySelector('[role=progressbar]'))
+  const address = new URL(page.url()).pathname
+  // While its first rows are being saved.
+  await new Promise(done => setTimeout(done, 400))
+  await open('/admin/harbors')
+  await open(address)
+  await page.waitForFunction(...over)
+  assert.match(await page.$eval('.nv-callout', callout => callout.innerText), /Saved: 1,800\. Not saved: 0\./)
+  await open('/admin/parcels?search=Y-')
+  assert.match(await page.$eval('main', main => main.innerText), /of 1,800 results/)
+  await click('.nv-bell-button')
+  await until(() => [...document.querySelectorAll('.nv-bell-item')].some(one => one.innerText.includes('The import is over') && one.innerText.includes('1,800')))
+})
+
+it('rows are saved without the script', { script: false }, async ({ page, open }) => {
+  const send = selector => Promise.all([page.waitForNavigation(), page.click(selector)])
+  await open('/admin/parcels/import')
+  await choose(page, 'plain.csv', 'Code,Town\nX-1,Town 011\n')
+  await send(next)
+  await send('[name=_next]')
+  await send('.nv-import-buttons button')
+  await send('[name=_start]')
+  await send('.nv-import-buttons button')
+  assert.match(await page.$eval('.nv-callout', callout => callout.innerText), /Saved: 1\. Not saved: 0\./)
+})

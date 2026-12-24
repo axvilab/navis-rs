@@ -24,7 +24,7 @@ use crate::import::{self, Checked, Waiting, WrongRow};
 use crate::resource::Pick;
 
 /// How long one request goes on with new rows.
-const PORTION: Duration = Duration::from_secs(2);
+pub(super) const PORTION: Duration = Duration::from_secs(2);
 /// How many wrong rows the page lists.
 const LISTED: usize = 100;
 /// Related records are read all at once up to this many, and looked for one by one above it.
@@ -33,15 +33,15 @@ const MOST_RELATED: u64 = 5_000;
 const NAMED: usize = 8;
 
 /// A file of the user's, ready to be checked.
-struct Ready<'a> {
-    resource: &'a dyn AnyResource,
-    fields: Vec<FieldView>,
-    waiting: Waiting,
-    sheet: Sheet,
+pub(super) struct Ready<'a> {
+    pub resource: &'a dyn AnyResource,
+    pub fields: Vec<FieldView>,
+    pub waiting: Waiting,
+    pub sheet: Sheet,
 }
 
 /// The file `id`, or where to go when something about its columns is still to choose.
-async fn ready<'a, U: PanelUser>(
+pub(super) async fn ready<'a, U: PanelUser>(
     state: &'a State,
     visit: &Visit<U>,
     (slug, id): (&str, &str),
@@ -63,6 +63,12 @@ async fn ready<'a, U: PanelUser>(
     })
 }
 
+/// Where a file is whose rows are being written, or were: they aren't written again.
+pub(super) async fn begun(state: &State, (slug, id): (&str, &str)) -> laravel::Result<Option<Response>> {
+    let page = || Redirect::to(state.0.url(&format!("/{slug}/import/{id}/write"))).into_response();
+    Ok(import::written(id).await?.map(|_| page()))
+}
+
 /// `GET {panel}/{resource}/import/{id}/check`: how far the check has come, and what is wrong.
 pub(crate) async fn import_checked<U: PanelUser>(
     auth: Auth<U>,
@@ -79,6 +85,9 @@ pub(crate) async fn import_checked<U: PanelUser>(
         Ok(ready) => ready,
         Err(elsewhere) => return Ok(elsewhere),
     };
+    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+        return Ok(elsewhere);
+    }
     let checked = import::checked(&id).await?;
     Ok(check_page(&state, &visit, &ready, &id, &checked))
 }
@@ -99,6 +108,9 @@ pub(crate) async fn import_check<U: PanelUser>(
         Ok(ready) => ready,
         Err(elsewhere) => return Ok(elsewhere),
     };
+    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+        return Ok(elsewhere);
+    }
     let mut checked = import::checked(&id).await?;
     if checked.done < ready.sheet.rows.len() {
         let started = Instant::now();
@@ -123,7 +135,7 @@ pub(crate) async fn import_check<U: PanelUser>(
 }
 
 /// The row's value for the first field that has a column.
-fn name_of<'a>(ready: &Ready<'_>, row: &'a Row) -> &'a str {
+pub(super) fn name_of<'a>(ready: &Ready<'_>, row: &'a Row) -> &'a str {
     let mut columns = ready
         .fields
         .iter()
@@ -143,12 +155,7 @@ fn check_page<U: PanelUser>(
 ) -> Response {
     let number = |count: usize| Formats::new(&visit.lang).number(count as f64, 0);
     let total = ready.sheet.rows.len();
-    let mut data = page_of(state, visit, ready.resource);
-    let columns_url = format!("{}/{id}", data["import_url"].as_str().unwrap_or_default());
-    data["check_url"] = Value::from(format!("{columns_url}/check"));
-    data["columns_url"] = Value::from(columns_url);
-    data["file_name"] = Value::from(ready.waiting.name.as_str());
-    data["rows"] = Value::from(number(total));
+    let mut data = import_page(state, visit, ready, id);
     data["finished"] = Value::from(checked.done >= total);
     data["progress"] = serde_json::json!({
         "label": state.0.i18n.get(&visit.lang, "Checking the rows", &[]),
@@ -156,14 +163,36 @@ fn check_page<U: PanelUser>(
         "failed": 0,
         "total": total,
     });
-    data["good"] = Value::from(number(checked.done - checked.wrong.len()));
-    data["wrong"] = Value::from(number(checked.wrong.len()));
-    data["any_wrong"] = Value::from(!checked.wrong.is_empty());
+    let good = checked.done - checked.wrong.len();
+    data["good"] = Value::from((good > 0).then(|| number(good)));
+    data["good_and_wrong"] = Value::from(state.0.i18n.get(
+        &visit.lang,
+        "Ready to import: :good. To fix: :wrong.",
+        &[("good", number(good)), ("wrong", number(checked.wrong.len()))],
+    ));
+    list_rows(&mut data, visit, &checked.wrong.iter().collect::<Vec<_>>());
+    view("navis::import.check", data).into_response()
+}
+
+/// The data the pages of a file on its way have in common.
+pub(super) fn import_page<U: PanelUser>(state: &State, visit: &Visit<U>, ready: &Ready<'_>, id: &str) -> Value {
+    let mut data = page_of(state, visit, ready.resource);
+    let url = format!("{}/{id}", data["import_url"].as_str().unwrap_or_default());
+    for page in ["check", "write", "unsaved"] {
+        data[format!("{page}_url")] = Value::from(format!("{url}/{page}"));
+    }
+    data["columns_url"] = Value::from(url);
+    data["file_name"] = Value::from(ready.waiting.name.as_str());
+    data["rows"] = Value::from(Formats::new(&visit.lang).number(ready.sheet.rows.len() as f64, 0));
     let mut named = ready.fields.iter();
     let named = named.find(|field| ready.waiting.columns.contains_key(field.name));
     data["named"] = Value::from(named.map(|field| field.label.as_str()));
-    data["wrong_rows"] = checked
-        .wrong
+    data
+}
+
+/// Puts the first of `rows` and what is wrong with them into the data of a page.
+pub(super) fn list_rows<U>(data: &mut Value, visit: &Visit<U>, rows: &[&WrongRow]) {
+    data["wrong_rows"] = rows
         .iter()
         .take(LISTED)
         .map(|row| {
@@ -175,13 +204,21 @@ fn check_page<U: PanelUser>(
             serde_json::json!({ "line": row.line, "name": row.name, "problems": problems })
         })
         .collect();
-    let more = checked.wrong.len() > LISTED;
-    data["listed"] = Value::from(more.then(|| number(LISTED)));
-    view("navis::import.check", data).into_response()
+    let more = rows.len() > LISTED;
+    data["listed"] = Value::from(more.then(|| Formats::new(&visit.lang).number(LISTED as f64, 0)));
 }
 
-/// Checks the rows of one request.
-struct Rows<'a, U> {
+/// A row's request, ready to be checked or saved.
+struct Prepared {
+    request: Request,
+    /// The fields hidden by what others hold.
+    hidden: Vec<&'static str>,
+    /// What is wrong with it before the input struct reads it.
+    wrong: InvalidInput,
+}
+
+/// Checks or saves the rows of one request.
+pub(super) struct Rows<'a, U> {
     state: &'a State,
     visit: &'a Visit<U>,
     ready: &'a Ready<'a>,
@@ -203,7 +240,7 @@ enum Related {
 }
 
 impl<'a, U: PanelUser> Rows<'a, U> {
-    async fn new(
+    pub(super) async fn new(
         state: &'a State,
         visit: &'a Visit<U>,
         ready: &'a Ready<'a>,
@@ -424,9 +461,9 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         first.get(value).copied()
     }
 
-    /// Everything wrong with `row`, each with its field's label. The request made for it goes the way
-    /// [`send_new`](super::save::send_new) sends a form for a new record, and stops before the record.
-    async fn problems(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Vec<(String, String)>> {
+    /// The request `row` makes, as [`send_new`](super::save::send_new) readies the one of a form for a
+    /// new record.
+    async fn prepare(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Prepared> {
         let (input, wrong) = self.input(at, row).await?;
         let (state, visit, resource) = (self.state, self.visit, self.ready.resource);
         let reader = reader(state, visit);
@@ -454,8 +491,48 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         let picks = sent_picks(resource, &mut request).await?;
         let refused = refused_picks(state, visit, resource, &request, &picks, (form, &hidden)).await?;
         let refused = crate::form::with_kinds(typed.refused(), refused);
-        let read = self.check.whole(request).await?;
-        let errors = crate::form::with_kinds(Some(wrong), Some(crate::form::with_kinds(Some(refused), read)));
+        Ok(Prepared {
+            request,
+            hidden,
+            wrong: crate::form::with_kinds(Some(wrong), Some(refused)),
+        })
+    }
+
+    /// Everything wrong with `row`, each with its field's label.
+    async fn problems(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Vec<(String, String)>> {
+        let ready = self.prepare(parts, at, row).await?;
+        let read = self.check.whole(ready.request).await?;
+        Ok(self.said(crate::form::with_kinds(Some(ready.wrong), read), &ready.hidden))
+    }
+
+    /// Saves `row` as a form would, or says what is wrong with it.
+    pub(super) async fn write(
+        &mut self,
+        parts: &Parts,
+        at: usize,
+        row: &Row,
+    ) -> laravel::Result<Vec<(String, String)>> {
+        let ready = self.prepare(parts, at, row).await?;
+        if !ready.wrong.is_empty() {
+            return Ok(self.said(ready.wrong, &ready.hidden));
+        }
+        let rows = Default::default();
+        let seen = self.visit.seen(self.state);
+        let hidden = ready.hidden.clone();
+        let saved = self
+            .ready
+            .resource
+            .store(&ready.request, (hidden, rows), None, seen, None)
+            .await?;
+        Ok(match saved {
+            Saved::Invalid(errors) => self.said(errors, &ready.hidden),
+            Saved::Done(..) | Saved::Missing | Saved::Outside(_) => Vec::new(),
+        })
+    }
+
+    /// `errors` as the page says them, each with its field's label.
+    fn said(&self, errors: InvalidInput, hidden: &[&'static str]) -> Vec<(String, String)> {
+        let (state, visit) = (self.state, self.visit);
         let errors = crate::i18n::relabel(errors, &self.check.labels, &state.0.i18n, &visit.lang);
         let label = |name: &str| {
             let field = self.ready.fields.iter().find(|field| field.name == name);
@@ -466,9 +543,9 @@ impl<'a, U: PanelUser> Rows<'a, U> {
             .errors()
             .iter()
             .filter(|(name, _)| !hidden.contains(&name.as_str()));
-        Ok(shown
+        shown
             .flat_map(|(name, messages)| messages.iter().map(|message| (label(name), message.clone())))
-            .collect())
+            .collect()
     }
 }
 
