@@ -1424,6 +1424,8 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   color: inherit;
   overflow: visible;
   display: grid;
+  /* A long text wraps, and doesn't push the notification out of its corner. */
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--gap) * 0.75);
   /* Its padding keeps the same margin on both sides of a narrow window. */
   width: min(26rem, 100vw);
@@ -1435,6 +1437,11 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 /* In the corner at the end it's over the top bar: under it are the buttons of the page's header. It's
    as wide as what it says, so a short word leaves the search free. */
 .nv-notifications[data-position="top-end"] { top: 0; padding-block: var(--nv-space-4); justify-items: end; }
+/* The user's menu stays in reach beside it, and the bell. */
+@media (min-width: 80rem) {
+  .nv-notifications[data-position="top-end"] { inset-inline-end: calc(var(--h) + var(--gap) * 1.75); }
+  html:has([data-bell]) .nv-notifications[data-position="top-end"] { inset-inline-end: calc(var(--h) * 2 + var(--gap) * 2.75); }
+}
 .nv-notifications[data-position="top-end"] > .nv-notification { width: max-content; min-width: 11rem; max-width: 100%; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
 /* Above the buttons a dialog, a drawer or a page keeps at its foot. */
