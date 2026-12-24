@@ -1,6 +1,7 @@
 //! A resource's table, its CSV export and the columns a user picks for it.
 
 use super::*;
+use crate::table::list::VIEW;
 
 /// `GET {panel}/{resource}`: a resource's table, in the state the address asks for.
 pub(crate) async fn list<U: PanelUser>(
@@ -33,7 +34,7 @@ pub(crate) async fn list<U: PanelUser>(
         info.plural(&state.0.i18n, &visit.lang),
     );
     let url = state.0.url(&format!("/{}", info.slug));
-    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let choices = columns_now(&request, &info.slug, &asked);
     let views = views_for(&state, &visit, &request, resource.as_ref()).await;
     let cx = ViewContext {
         opens_with_view: opens_with_view(&visit, views.as_deref().unwrap_or_default())?,
@@ -56,7 +57,11 @@ pub(crate) async fn list<U: PanelUser>(
     data["table"] = serde_json::to_value(table)?;
     crate::table::list::place_row_actions(&mut data["table"]);
     data["list_url"] = Value::from(url);
-    data["columns_url"] = Value::from(state.0.url(&format!("/columns/{}", info.slug)));
+    let columns_url = state.0.url(&format!("/columns/{}", info.slug));
+    data["columns_url"] = Value::from(match asked.view {
+        Some(view) => format!("{columns_url}?{VIEW}={view}"),
+        None => columns_url,
+    });
     data["slug"] = Value::from(info.slug.as_str());
     data["plural_lower"] = Value::from(plural.to_lowercase());
     data["singular_lower"] = Value::from(label.to_lowercase());
@@ -159,7 +164,7 @@ pub(super) async fn csv_of<U>(
     let info = resource.info();
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let url = state.0.url(&format!("/{}", info.slug));
-    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let choices = columns_now(request, &info.slug, list);
     let cx = visit.table_context(state, &url, &plural, &choices);
     match resource.export(request, list, keys, &cx).await? {
         Some(download) => Ok(download.into_response()),
@@ -210,10 +215,12 @@ pub(crate) async fn columns<U: PanelUser>(
             None
         }
     };
-    let name = columns::cookie_name(&slug);
+    // The address of the list's column manager says when a view is open.
+    let in_view = query_param(&request, VIEW).is_some();
+    let name = columns_cookie(&slug, in_view);
     if form.reset.is_some() {
         let back = back_in_panel(&state, &request).into_response();
-        return Ok(with_columns(back, &state, &slug, None));
+        return Ok(with_columns(back, &state, (&slug, in_view), None));
     }
     let sent = columns::Sent {
         offered: form.offered,
@@ -239,11 +246,16 @@ pub(crate) async fn columns<U: PanelUser>(
         if kept.len() > columns::LONGEST {
             return Ok(back);
         }
-        return Ok(with_columns(back, &state, &slug, Some(kept)));
+        return Ok(with_columns(back, &state, (&slug, in_view), Some(kept)));
     }
     let choices = Choices::parse(form.choices.as_deref());
     let response = Response::new("").with_status(StatusCode::NO_CONTENT);
-    Ok(with_columns(response, &state, &slug, kept_columns(&choices)?))
+    Ok(with_columns(
+        response,
+        &state,
+        (&slug, in_view),
+        kept_columns(&choices)?,
+    ))
 }
 
 /// The columns chosen for a list as they are kept; `None` for the table's own.
@@ -254,9 +266,27 @@ pub(super) fn kept_columns(choices: &Choices) -> laravel::Result<Option<String>>
     Ok(Some(serde_json::to_string(choices)?))
 }
 
-/// `response`, after which the list at `slug` shows the columns `kept`.
-pub(super) fn with_columns(response: Response, state: &State, slug: &str, kept: Option<String>) -> Response {
-    let cookie = |value: String| Cookie::new(columns::cookie_name(slug), value).path(state.0.cookie_path());
+/// The cookie with the columns chosen for the list at `slug`, shown with a view or by itself.
+fn columns_cookie(slug: &str, in_view: bool) -> String {
+    match in_view {
+        true => columns::view_cookie_name(slug),
+        false => columns::cookie_name(slug),
+    }
+}
+
+/// The columns chosen for the list at `slug` in the state `shown`.
+pub(super) fn columns_now(request: &Request, slug: &str, shown: &ListState) -> Choices {
+    Choices::parse(request.cookie(&columns_cookie(slug, shown.view.is_some())).as_deref())
+}
+
+/// `response`, after which the list at `slug`, shown with a view or by itself, has the columns `kept`.
+pub(super) fn with_columns(
+    response: Response,
+    state: &State,
+    (slug, in_view): (&str, bool),
+    kept: Option<String>,
+) -> Response {
+    let cookie = |value: String| Cookie::new(columns_cookie(slug, in_view), value).path(state.0.cookie_path());
     match kept {
         Some(kept) => response.with_cookie(cookie(kept).forever()),
         None => response.without_cookie(cookie(String::new())),

@@ -96,6 +96,8 @@
   --nv-login: 24rem;
 }
 
+/* Paper is white in any theme. */
+@media screen {
 :root[data-theme="dark"] {
   --nv-canvas: #111e27;
   --nv-surface: #16252f;
@@ -123,6 +125,7 @@
   --nv-tint-bg: 26%;
   --nv-tint-fg: 45%;
   color-scheme: dark;
+}
 }
 /* In the dark a floating layer is a step lighter than the cards under it, with a border that
    shows, so it never melts into the dimmed page. Everything inside follows. */
@@ -3758,6 +3761,10 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-form-item[data-span="4"] { --span: 4; }
 .nv-form-item[data-span="full"] { grid-column: 1 / -1; }
 .nv-form-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.75); }
+/* On a phone three buttons would take two rows of the foot: the link above the form leads back too. */
+@media (max-width: 39.99rem) {
+  :not(.nv-modal-body) > .nv-form.is-footer-sticky > .nv-form-actions:has([name="_another"]) > [data-unsaved-skip] { display: none; }
+}
 /* In a dialog or a drawer the buttons stay at the bottom of the window while a long form
    scrolls under them. */
 .nv-modal-body > .nv-form > .nv-form-actions {
@@ -4719,3 +4726,16 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-notification[data-size="lg"] .nv-notification-title { font-size: calc(var(--fs) * 1.15); }
 .nv-notification[data-size="lg"] .nv-notification-icon svg { width: 1.5rem; height: 1.5rem; }
 a.nv-notification-action { display: inline-block; text-decoration: none; }
+
+/* ---- On paper --------------------------------------------------------------- */
+
+/* What a page says, without what is there to be pressed. */
+@media print {
+  :root { --nv-frame: #ffffff; --nv-shadow: none; }
+  .nv-sidebar, .nv-topbar, .nv-breadcrumbs, .nv-notifications, .nv-skip-link, .nv-scrim, .nv-table-top, .nv-select-cell,
+  .nv-actions-cell, .nv-pagination > :not(.nv-pagination-overview), .nv-form-actions, .nv-sort-icon, .nv-copy, .nv-btn,
+  .nv-cell-edit svg, .nv-list-tabs a:not([aria-current]) { display: none !important; }
+  .nv-shell, .nv-main, .nv-content { display: block; margin: 0; padding: 0; border-radius: 0; background: none; }
+  .nv-table-scroll { overflow: visible; }
+  .nv-table tr, .nv-section, .nv-stat { break-inside: avoid; }
+}

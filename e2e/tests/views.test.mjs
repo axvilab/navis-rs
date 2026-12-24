@@ -34,6 +34,15 @@ it('a list is saved as a view, opened again with one click, changed and deleted'
   assert.ok(await page.$eval('thead th[data-col=is_paid]', head => head.getClientRects().length))
   assert.equal(await page.$('[data-views-button][data-changed]'), null)
 
+  // The whole list has the columns chosen for it, not the view's.
+  await click(menu)
+  await click('.nv-views-list li:first-child a')
+  await until(...shows('Saved views'))
+  assert.equal(await page.$eval('thead th[data-col=is_paid]', head => head.getClientRects().length), 0)
+  await open(link)
+  await until(...shows('To send'))
+  assert.ok(await page.$eval('thead th[data-col=is_paid]', head => head.getClientRects().length))
+
   // Changed, it says so, and keeps the change when asked to.
   await click('thead th[data-col=number] :is(a, button)')
   await page.waitForSelector('[data-views-button][data-changed]')

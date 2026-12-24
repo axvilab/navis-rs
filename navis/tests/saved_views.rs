@@ -246,6 +246,44 @@ async fn a_view_is_shared_with_everyone(connection: ConnectionConfig) -> laravel
     Ok(())
 }
 
+async fn a_view_has_columns_of_its_own(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    let own = r#"{"visible":{"c:sku":true},"order":[],"groups":{}}"#;
+    let chosen = app
+        .post("/admin/columns/products")
+        .acting_as(&admin)
+        .form([("choices", own)])
+        .await;
+    let list = app
+        .get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&chosen)
+        .await;
+    let kept = list.text().to_string();
+    let saved = app
+        .post("/admin/products/_views")
+        .acting_as(&admin)
+        .form([("_list", "/admin/products?sort=name"), ("name", "By name")])
+        .await;
+    let view = saved.header("location").expect("the view").to_owned();
+    // Opened, it keeps its columns apart: the list's own cookie isn't touched.
+    let opened = app.get(&view).acting_as(&admin).with_cookies_from(&chosen).await;
+    opened.assert_cookie_missing("navis_columns_products");
+    let to = opened.header("location").expect("the list").to_owned();
+    app.get(&to)
+        .acting_as(&admin)
+        .await
+        .assert_see("/admin/columns/products?view=1\"");
+    let changed = app
+        .post("/admin/columns/products?view=1")
+        .acting_as(&admin)
+        .form([("choices", own)])
+        .await;
+    changed.assert_cookie("navis_view_columns_products", own);
+    assert!(kept.contains("/admin/columns/products\""));
+    Ok(())
+}
+
 async fn a_list_may_have_none(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = shop(connection).await?;
     app.get("/admin/products")
@@ -270,5 +308,6 @@ on_each_database! {
     a_view_is_renamed_and_deleted => "navis_views_rename",
     a_list_opens_with_the_view_chosen => "navis_views_default",
     a_view_is_shared_with_everyone => "navis_views_shared",
+    a_view_has_columns_of_its_own => "navis_views_columns",
     a_list_may_have_none => "navis_views_none",
 }

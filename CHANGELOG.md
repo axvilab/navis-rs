@@ -13,6 +13,12 @@ All notable changes to Navis are written down here. The format follows
 - Two people who edit one record keep what each of them changed. A field both changed is asked about, with what the
   other wrote, and saving again keeps one's own. The last one to save replaced everything before.
 
+### Changed
+
+- An open saved view has its own columns, and "Everything" the ones chosen for the list itself. A view replaced them.
+- A page is printed without the menu, the buttons and the boxes, and dark on white in the dark theme too.
+- On a phone the buttons under a form take one row.
+
 ## [0.12.3] - 2026-12-24
 
 ### Added

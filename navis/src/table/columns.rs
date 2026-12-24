@@ -16,6 +16,12 @@ pub(crate) fn cookie_name(slug: &str) -> String {
     format!("navis_columns_{slug}")
 }
 
+/// The cookie that keeps the choice for a list shown with one of the user's views, which has columns
+/// of its own: those the user chose for the list itself wait for it in [`cookie_name`].
+pub(crate) fn view_cookie_name(slug: &str) -> String {
+    format!("navis_view_columns_{slug}")
+}
+
 /// What a user chose in a table's column manager. Entries are keyed `c:{column}` and
 /// `g:{group's heading}`; names the table no longer has are ignored.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
