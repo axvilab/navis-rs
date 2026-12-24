@@ -61,11 +61,14 @@ pub(crate) struct Kept {
     pub at: Timestamp,
 }
 
-/// The user's key as the table holds it, whatever its type.
+/// Whose a notice is, as the table holds it: `User:5`. With the type's name, so that two types of
+/// users who may enter a panel never share notices; without its path, so that the type may move.
 fn key_of<U: PanelUser>(user: &U) -> laravel::Result<String> {
+    let path = std::any::type_name::<U>();
+    let name = path.rsplit("::").next().unwrap_or(path);
     Ok(match serde_json::to_value(user.auth_id())? {
-        Value::String(key) => key,
-        key => key.to_string(),
+        Value::String(id) => format!("{name}:{id}"),
+        id => format!("{name}:{id}"),
     })
 }
 
@@ -83,12 +86,27 @@ pub(crate) async fn keep<U: PanelUser>(user: &U, notice: &Notice) -> laravel::Re
             created_at: now,
         })
         .await?;
+    // The notice is kept whatever becomes of the old ones.
+    if let Err(error) = forget_old(user, now).await {
+        tracing::warn!("Navis: old notices weren't deleted: {error}");
+    }
+    Ok(())
+}
+
+/// Deletes the user's old notices. They are looked up first and deleted by id: a `DELETE` over the
+/// user's rows would make transactions that keep notices for the same user wait for each other.
+async fn forget_old<U: PanelUser>(user: &U, now: Timestamp) -> laravel::Result<()> {
     let before = |days: i64| now.checked_sub((days * 24).hours());
-    db::table(TABLE)
+    let old: Vec<Row> = db::table(TABLE)
         .filter(of(user)?)
         .filter(col("read_at").lt(before(READ_FOR)?) | col("created_at").lt(before(UNREAD_FOR)?))
-        .delete()
+        .limit(100)
+        .get()
         .await?;
+    if !old.is_empty() {
+        let ids: Vec<i64> = old.iter().map(|row| row.id).collect();
+        db::table(TABLE).filter(col("id").is_in(ids)).delete().await?;
+    }
     Ok(())
 }
 

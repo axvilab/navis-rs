@@ -1076,6 +1076,26 @@ impl Notice {
             ..self.in_state()
         }
     }
+
+    /// Keeps it for `user`, in the list of the panel's [bell](crate::Panel::bell), until they have read
+    /// it. Works from anywhere: a form's handler, a queued job, a command.
+    ///
+    /// ```ignore
+    /// let notice = Notice::new("New order").body(&order.number).link("Open", url::record::<Orders>(&order));
+    /// for manager in &managers {
+    ///     notice.keep_for(manager).await?;
+    /// }
+    /// ```
+    ///
+    /// The notice's title leads where its link does. A notice that was read is kept for 30 days, one
+    /// that wasn't for 90. The table is made by [`notices_table!`](crate::notices_table).
+    ///
+    /// # Errors
+    ///
+    /// When the database can't be written to, such as when the table isn't there.
+    pub async fn keep_for<U: crate::PanelUser>(&self, user: &U) -> laravel::Result<()> {
+        crate::bell::keep(user, &self.written()).await
+    }
 }
 
 impl Notice<Following> {
@@ -1196,34 +1216,19 @@ impl<S> Notice<S> {
         laravel::context::add_hidden(SENT_KEY, sent);
     }
 
-    /// Keeps it for `user`, in the list of the panel's [bell](crate::Panel::bell), until they have read
-    /// it. Works from anywhere: a form's handler, a queued job, a command.
-    ///
-    /// ```ignore
-    /// let notice = Notice::new("New order").body(&order.number).link("Open", url::record::<Orders>(&order));
-    /// for manager in &managers {
-    ///     notice.keep_for(manager).await?;
-    /// }
-    /// ```
-    ///
-    /// The notice's title leads where its link does. A notice that was read is kept for 30 days, one
-    /// that wasn't for 90. The table is made by [`notices_table!`](crate::notices_table).
-    ///
-    /// # Errors
-    ///
-    /// When the database can't be written to, such as when the table isn't there.
-    pub async fn keep_for<U: crate::PanelUser>(&self, user: &U) -> laravel::Result<()> {
-        let notice = crate::shell::Notice {
-            batch: None,
-            ..self.stored()
-        };
-        crate::bell::keep(user, &notice).await
-    }
-
     /// The notice as a session or a request keeps it, its texts not yet translated. One that
     /// follows a batch is remembered for the user's next pages too.
     pub(crate) fn stored(&self) -> crate::shell::Notice {
-        let stored = crate::shell::Notice {
+        let stored = self.written();
+        if stored.batch.is_some() {
+            crate::progress::remember(&stored);
+        }
+        stored
+    }
+
+    /// [`stored`](Self::stored), with nothing remembered.
+    fn written(&self) -> crate::shell::Notice {
+        crate::shell::Notice {
             title: self.title.clone(),
             body: self.body.clone(),
             markdown: self.markdown,
@@ -1237,11 +1242,7 @@ impl<S> Notice<S> {
             actions: self.actions.clone(),
             size: self.size.map(|size| size.as_str().to_owned()),
             batch: self.batch.as_deref().cloned(),
-        };
-        if stored.batch.is_some() {
-            crate::progress::remember(&stored);
         }
-        stored
     }
 }
 

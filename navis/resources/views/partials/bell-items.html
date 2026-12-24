@@ -24,7 +24,8 @@
     </div>
     {%- if not notice.is_read %}
     <form method="post" action="{{ read_url }}" data-bell-read>
-      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">{% if read_back %}
+  <input type="hidden" name="back" value="{{ read_back }}">{% endif %}
       <input type="hidden" name="id" value="{{ notice.id }}">
       <button type="submit" class="nv-bell-dot" aria-label="{{ __("Mark as read", lang=lang) }}" data-tooltip="{{ __("Mark as read", lang=lang) }}"></button>
     </form>

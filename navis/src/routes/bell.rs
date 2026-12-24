@@ -34,6 +34,7 @@ async fn latest<U: PanelUser>(state: &State, visit: &Visit<U>, request: &Request
     let kept = bell::list(user, None, bell::LATEST).await?;
     let data = serde_json::json!({
         "lang": visit.lang,
+        "read_back": null,
         "read_url": state.0.url("/_notices/read"),
         "unread": bell::unread(user).await?,
         "kept_for_user": views(state, visit, request, kept).await?,
@@ -74,6 +75,7 @@ pub(crate) async fn notices<U: PanelUser>(
         current: "/_notices",
     };
     let mut data = shell::context(&state.0, &visit.visitor(), &page);
+    data["read_back"] = Value::from(request.uri().path_and_query().map(ToString::to_string));
     data["read_url"] = Value::from(state.0.url("/_notices/read"));
     data["unread"] = Value::from(bell::unread(user).await?);
     data["older"] = Value::from(older);
@@ -107,6 +109,9 @@ pub(crate) struct ReadSent {
     /// The one that was read; all of them without it.
     #[serde(default)]
     id: Option<i64>,
+    /// The page it was marked on.
+    #[serde(default)]
+    back: Option<String>,
 }
 
 /// `POST {panel}/_notices/read`: marks one notice as read, or all of them.
@@ -124,7 +129,8 @@ pub(crate) async fn read_notices<U: PanelUser>(
     if request.header(FROM_BELL).is_some() {
         return latest(&state, &visit, &request).await;
     }
-    Ok(Redirect::to(state.0.url("/_notices")).into_response())
+    let back = sent.back.and_then(|back| panel_page(&state, &request, &back));
+    Ok(Redirect::to(back.unwrap_or_else(|| state.0.url("/_notices"))).into_response())
 }
 
 /// The notices as the templates draw them, in the reader's language.
