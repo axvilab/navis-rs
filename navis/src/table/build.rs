@@ -67,6 +67,7 @@ impl<M: TableRow> TableSpec<M> {
             chip_values: None,
             search_on: Trigger::Typing,
             export: false,
+            import: None,
             row_actions: None,
             action_content: None,
             relations,
@@ -153,6 +154,7 @@ impl<M: TableRow> TableSpec<M> {
         self.row_groups = Vec::new();
         self.all_tab = true;
         self.export = false;
+        self.import = None;
         self.counted = false;
         self.remember = Some(false);
         self.default_sort = sort.or(self.default_sort);

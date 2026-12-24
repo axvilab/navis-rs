@@ -595,6 +595,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.is_some()
     }
 
+    fn imports(&self) -> bool {
+        self.table.import.is_some()
+    }
+
     fn titles<'a>(
         &'a self,
         request: &'a Request,

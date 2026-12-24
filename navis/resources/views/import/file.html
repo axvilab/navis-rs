@@ -1,0 +1,23 @@
+{#- The first page of an import: takes the file. -#}
+{% extends "navis::page" %}
+{% import "navis::components" as nv %}
+{% block page %}
+<form class="nv-import" method="post" action="{{ import_url }}" enctype="multipart/form-data" hx-boost="false">
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {%- if problem %}
+  {{ nv.callout(heading=problem, color="danger") }}
+  {%- endif %}
+  {%- if missing %}
+  {{ nv.callout(heading=__("A file can't fill every field this form needs: :fields.", fields=missing), color="warning") }}
+  {%- endif %}
+  <p>{{ __("Choose a CSV file whose first row names its columns. Each row becomes a record, checked by the same rules as the form.") }}</p>
+  {%- set field = {"name": "file", "id": "nv-import-file", "label": __("CSV file"), "accept": ".csv,.txt,.tsv,text/csv", "required": true, "file": none} %}
+  {%- set focus = false %}
+  {% include "navis::partials.upload" %}
+  <p class="nv-import-note">{{ limits }} <a href="{{ import_url }}/example" download hx-boost="false">{{ __("Download an example") }}</a></p>
+  <div class="nv-import-buttons">
+    {{ nv.button(label=__("Next"), type="submit") }}
+    {{ nv.button(label=__("Cancel"), href=list_url, variant="outlined", color="gray") }}
+  </div>
+</form>
+{% endblock page %}

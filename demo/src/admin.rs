@@ -12,7 +12,7 @@ use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesReques
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
-    MenuGroup, MenuParent, MorphKind, Notice, Operation, PageContext, Parent, Place, RecordContext, RecordView,
+    Import, MenuGroup, MenuParent, MorphKind, Notice, Operation, PageContext, Parent, Place, RecordContext, RecordView,
     Relations, Resource, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
@@ -208,6 +208,7 @@ impl Resource for Products {
             .filter(Product::released_on)
             .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)
+            .import_csv(Import::new())
             .export_csv()
     }
 

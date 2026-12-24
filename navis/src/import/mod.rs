@@ -1,0 +1,178 @@
+//! Importing a CSV file through a resource's form: the file waiting on the server, and which of its
+//! columns goes to which field.
+
+pub(crate) mod file;
+
+use std::collections::BTreeMap;
+use std::time::{Duration, SystemTime};
+
+use laravel::storage::{self, Disk};
+use laravel::stream::StreamExt;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use self::file::Sheet;
+use crate::form::{FieldView, SectionView};
+
+/// How a table's records are imported from a CSV file, for
+/// [`Table::import_csv`](crate::Table::import_csv).
+///
+/// ```ignore
+/// table.import_csv(Import::new())
+/// ```
+#[derive(Clone, Debug, Default)]
+#[must_use]
+#[non_exhaustive]
+pub struct Import {}
+
+impl Import {
+    /// An import that adds new records, each row through the resource's form.
+    pub const fn new() -> Self {
+        Self {}
+    }
+}
+
+/// The application's private disk: a file to import holds what isn't for everyone.
+const DISK: &str = "local";
+const DIRECTORY: &str = "navis-imports";
+/// How long a file waits for its import.
+const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+const ID_LENGTH: usize = 32;
+
+/// A file that waits on the server, and what the user said of it so far.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Waiting {
+    /// Who sent it: nobody else sees it.
+    pub user: Value,
+    /// The address of the resource it is for.
+    pub resource: String,
+    /// The name it was sent with.
+    pub name: String,
+    pub encoding: String,
+    pub separator: char,
+    /// Which column of the file, by its place, each field takes, by the field's name.
+    pub columns: BTreeMap<String, usize>,
+}
+
+fn path(id: &str, extension: &str) -> String {
+    format!("{DIRECTORY}/{id}.{extension}")
+}
+
+/// Keeps a file that was sent, and gives it an id.
+pub(crate) async fn keep(bytes: Vec<u8>, waiting: &Waiting) -> laravel::Result<String> {
+    let disk = storage::disk(DISK)?;
+    if let Err(error) = forget_old(&disk).await {
+        tracing::warn!("Navis: old files of imports weren't deleted: {error}");
+    }
+    let id = laravel::str::random(ID_LENGTH);
+    disk.put(&path(&id, "csv"), bytes).await?;
+    save(&id, waiting).await?;
+    Ok(id)
+}
+
+pub(crate) async fn save(id: &str, waiting: &Waiting) -> laravel::Result<()> {
+    storage::disk(DISK)?
+        .put(&path(id, "json"), serde_json::to_string(waiting)?)
+        .await
+}
+
+/// The file with this id that `user` sent for `resource`, and its bytes.
+pub(crate) async fn find(id: &str, user: &Value, resource: &str) -> laravel::Result<Option<(Waiting, Vec<u8>)>> {
+    // It becomes a part of a path.
+    if id.len() != ID_LENGTH || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return Ok(None);
+    }
+    let disk = storage::disk(DISK)?;
+    if disk.missing(&path(id, "json")).await? {
+        return Ok(None);
+    }
+    let waiting: Waiting = disk.json(&path(id, "json")).await?;
+    if waiting.user != *user || waiting.resource != resource {
+        return Ok(None);
+    }
+    let bytes = disk.get(&path(id, "csv")).await?;
+    Ok(Some((waiting, bytes.to_vec())))
+}
+
+/// Deletes the files nobody came back to.
+async fn forget_old(disk: &Disk) -> laravel::Result<()> {
+    let mut files = disk.files(DIRECTORY);
+    let mut old: Vec<String> = Vec::new();
+    while let Some(file) = files.next().await {
+        let file = file?;
+        let modified = disk.last_modified(&file).await?;
+        let age = modified.and_then(|at| SystemTime::now().duration_since(at).ok());
+        if age.is_some_and(|age| age > KEPT_FOR) {
+            old.push(file);
+        }
+    }
+    for file in old {
+        disk.delete(&file).await?;
+    }
+    Ok(())
+}
+
+/// The fields of a form that a file fills, and the labels of those it can't though the form can't do
+/// without them: files, lists, rows.
+pub(crate) fn fields(sections: Vec<SectionView>) -> (Vec<FieldView>, Vec<String>) {
+    let mut fields = Vec::new();
+    let mut missing = Vec::new();
+    for field in sections.into_iter().flat_map(|section| section.fields) {
+        if field.disabled {
+            continue;
+        }
+        let one_value = !matches!(field.control, "file" | "files" | "choices" | "tags" | "pairs" | "rows");
+        if one_value && field.kind.is_none() {
+            fields.push(field);
+        } else if field.required {
+            missing.push(field.label);
+        }
+    }
+    (fields, missing)
+}
+
+/// Finds each field its column, by the field's name or its label: in the user's language, or in
+/// English as `english` has them, since a file often comes from another program.
+pub(crate) fn match_columns(fields: &[FieldView], english: &[FieldView], sheet: &Sheet) -> BTreeMap<String, usize> {
+    let headings: Vec<String> = sheet.headings.iter().map(|heading| plain(heading)).collect();
+    let mut columns = BTreeMap::new();
+    for field in fields {
+        let mut names = vec![plain(&field.label), plain(field.name)];
+        names.extend(
+            english
+                .iter()
+                .filter(|other| other.name == field.name)
+                .map(|other| plain(&other.label)),
+        );
+        let found = headings.iter().enumerate().position(|(at, heading)| {
+            !heading.is_empty() && names.contains(heading) && !columns.values().any(|taken| *taken == at)
+        });
+        if let Some(at) = found {
+            columns.insert(field.name.to_owned(), at);
+        }
+    }
+    columns
+}
+
+/// A heading as it is compared: its letters and digits, without what stands in brackets after it, as
+/// an export writes `Price (USD)`.
+fn plain(heading: &str) -> String {
+    let heading = heading.split(" (").next().unwrap_or(heading);
+    heading
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn headings_are_compared_by_their_letters() {
+        assert_eq!(plain("Price (USD)"), "price");
+        assert_eq!(plain("price_cents"), plain("Price cents"));
+        assert_eq!(plain("  Дата випуску "), "датавипуску");
+    }
+}

@@ -51,6 +51,9 @@ writeable = "0.6"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4.2"
 form_urlencoded = "1"
+# Importing: reading a CSV file, and the encodings spreadsheets write besides UTF-8.
+csv = "1.4"
+encoding_rs = "0.8"
 iso_currency = "0.7"
 # The `{hash}` of an email verification link, as the framework writes it: SHA-1 of the address in hex.
 sha1 = "0.11"

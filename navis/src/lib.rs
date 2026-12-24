@@ -51,6 +51,7 @@ mod format;
 mod html;
 mod i18n;
 mod icon;
+mod import;
 pub mod kind;
 mod language;
 pub mod look;
@@ -87,6 +88,7 @@ pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
 pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm, SplitKey};
 pub use crate::icon::Icon;
+pub use crate::import::Import;
 pub use crate::kind::FilterValue;
 pub use crate::language::Language;
 pub use crate::look::{

@@ -483,6 +483,8 @@ pub(crate) struct TableSpec<M: TableRow> {
     pub(crate) search_on: Trigger,
     /// Whether users may download the table as CSV.
     pub(crate) export: bool,
+    /// How users may add records from a CSV file, when they may.
+    pub(crate) import: Option<crate::import::Import>,
     /// Where the rows' actions show and how they look; the panel's when not set.
     pub(crate) row_actions: Option<RowActions>,
     pub(crate) action_content: Option<ButtonContent>,
