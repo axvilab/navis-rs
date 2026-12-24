@@ -91,6 +91,15 @@ pub(crate) trait AnyResource: Send + Sync {
         seen: Seen<'a>,
     ) -> Boxed<'a, Option<StartValues>>;
 
+    /// What the form of the record with the key `key` would send now with nothing changed, when the
+    /// user may edit it.
+    fn drawn_fields<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<Vec<crate::routes::DrawnField>>>;
+
     /// Why none of its records can be saved with only `field`, the column that ties them to another
     /// record, changed, or, when `detached`, emptied, as a message at start says it.
     fn refuses_tie(&self, field: &str, detached: bool) -> Option<String>;
@@ -1053,6 +1062,8 @@ pub(crate) struct Removed {
 
 /// The form for an existing record.
 pub(crate) struct EditForm {
+    /// The marks of the values it is drawn with, which tell a save what others changed since.
+    pub marks: String,
     /// What the record is called.
     pub title: String,
     pub sections: Vec<SectionView>,

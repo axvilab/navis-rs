@@ -430,6 +430,8 @@
     "Everything": "Tümü",
     "Save the changes": "Değişiklikleri kaydet",
     "Name of this view": "Bu görünümün adı",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "Siz düzenlerken biri bunu “:value” olarak değiştirdi. Kendi değerinizi korumak için yeniden kaydedin.",
+    "Somebody changed this while you were editing. Save again to keep yours.": "Siz düzenlerken biri bunu değiştirdi. Kendi değerinizi korumak için yeniden kaydedin.",
     "Shared with you": "Sizinle paylaşılanlar",
     "Shared": "Paylaşılan",
     "Share with everyone": "Herkesle paylaş",

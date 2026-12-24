@@ -430,6 +430,8 @@
     "Everything": "Alles",
     "Save the changes": "Änderungen speichern",
     "Name of this view": "Name dieser Ansicht",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "Jemand hat dies auf „:value“ geändert, während Sie es bearbeitet haben. Speichern Sie erneut, um Ihren Wert zu behalten.",
+    "Somebody changed this while you were editing. Save again to keep yours.": "Jemand hat dies geändert, während Sie es bearbeitet haben. Speichern Sie erneut, um Ihren Wert zu behalten.",
     "Shared with you": "Mit Ihnen geteilt",
     "Shared": "Geteilt",
     "Share with everyone": "Mit allen teilen",

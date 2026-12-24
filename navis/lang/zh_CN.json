@@ -430,6 +430,8 @@
     "Everything": "全部",
     "Save the changes": "保存更改",
     "Name of this view": "此视图的名称",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "您编辑期间，有人将此处改为“:value”。再次保存即可保留您的内容。",
+    "Somebody changed this while you were editing. Save again to keep yours.": "您编辑期间，有人更改了此处。再次保存即可保留您的内容。",
     "Shared with you": "与您共享",
     "Shared": "已共享",
     "Share with everyone": "与所有人共享",

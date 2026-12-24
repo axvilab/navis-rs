@@ -35,6 +35,14 @@ pub(crate) struct Sent {
     except: Option<String>,
 }
 
+/// The marks of what the record held as the form was drawn.
+#[laravel::input]
+#[validate(anyone)]
+struct Marked {
+    #[serde(default, rename = "_marks")]
+    marks: Option<String>,
+}
+
 /// `POST {panel}/{resource}`: creates a record from the form.
 pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
@@ -229,6 +237,14 @@ pub(super) async fn send_record<U: PanelUser>(
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
     without_unsent(&mut request, withheld.clone());
+    // Before the fields are read, so what others changed goes the same way as what was typed.
+    let marked: Marked = request.validate().await?;
+    let mut overtaken = match marked.marks {
+        Some(marks) if next.is_none() => {
+            merge_changes((state, &visit), resource.as_ref(), &mut request, &key, &marks).await?
+        }
+        _ => Vec::new(),
+    };
     with_whole_morphs(&mut request, resource.as_ref(), Some(&key)).await?;
     let asked = resource.conditions(&request, true)?;
     let conditions = Conditions::sent(&mut request, asked).await?;
@@ -283,7 +299,12 @@ pub(super) async fn send_record<U: PanelUser>(
         let refused = rows.and_refused(typed.refused());
         return check_ahead(next, &mut request, check, refused, (state, &visit.lang)).await;
     }
+    overtaken.retain(|name| !removed.hidden.contains(name));
     let refused = match rows.and_refused(typed.refused()) {
+        // Before anything else: the form drawn again carries the marks of what the record holds now.
+        _ if !overtaken.is_empty() => {
+            Some(said_of_changes((state, &visit), resource.as_ref(), &request, &key, &overtaken).await?)
+        }
         Some(errors) => Some(errors),
         None => {
             let sent_as = (form, removed.hidden.as_slice());

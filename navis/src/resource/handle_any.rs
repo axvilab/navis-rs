@@ -312,6 +312,20 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn drawn_fields<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<Vec<crate::routes::DrawnField>>> {
+        Box::pin(async move {
+            let (Some(form), Some(record)) = (&self.form, self.editable(request, key).await?) else {
+                return Ok(None);
+            };
+            Ok(Some(self.drawn(request, (form, &record), reader).await?))
+        })
+    }
+
     fn refuses_tie(&self, field: &str, detached: bool) -> Option<String> {
         refuses_tie::<R>(self.form.as_ref(), self.edits, (field, detached))
     }
@@ -1298,6 +1312,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .await?;
             self.stored_files(form, &mut sections).await;
             Ok(Some(EditForm {
+                marks: crate::routes::marks_of(&self.drawn(request, (form, &record), reader).await?),
                 title: R::title(&record),
                 sections,
                 deletable: self.may_delete(request, &record).await?,

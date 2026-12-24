@@ -664,6 +664,18 @@ form again, from `create` when the resource has it. A form takes it away with
 `.without_create_another()`, and the panel, for every form, with
 `Panel::<User>::new().without_create_another()`.
 
+## When two people edit one record
+
+A form remembers what the record held when it was opened. If somebody else saves the record meanwhile:
+
+- a field only they changed keeps their value,
+- a field only you changed takes yours,
+- a field you both changed, each to another value, is asked about: the form comes back with what they wrote under the
+  field, and saving again keeps yours.
+
+So correcting a product's name doesn't bring back the stock it had an hour ago. There is nothing to turn on, and no
+column to add. A request without the form's own mark, such as one from a script, is saved as it is.
+
 ## Relations
 
 A belongs-to's field is a picker of the related records, and a many-to-many's a field that picks

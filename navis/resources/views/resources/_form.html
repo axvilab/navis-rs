@@ -17,6 +17,10 @@
       field's own ("+", an action's, a Markdown field's "Preview"). -#}
   <button type="submit" class="nv-visually-hidden" tabindex="-1" aria-hidden="true"></button>
   <input type="hidden" name="back" value="{{ old('back', back_url) }}">
+  {%- if marks | default(none) %}
+  {#- What the record holds as the form is drawn, for a save to see what others changed since. -#}
+  <input type="hidden" name="_marks" value="{{ marks }}">
+  {%- endif %}
   {%- if picking %}
   {#- The form whose picker the new record is for. -#}
   <input type="hidden" name="_pick_for" value="{{ picking.for }}">

@@ -342,6 +342,37 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         sent: &[&'static str],
         seen: Seen<'_>,
     ) -> laravel::Result<StartValues> {
+        let (mut values, rows, others) = self
+            .database_values(request, (form, record), withheld, sent, seen)
+            .await?;
+        // What the resource's `edit` starts the form with: all of it for a field the form sends,
+        // and what is no column's for one kept from the user.
+        if !(others.is_empty() && sent.is_empty())
+            && let Some(start) = R::edit_values(request, record).await?
+        {
+            let wanted = |name: &str| sent.contains(&name) || others.contains(&name);
+            values.extend(start.into_iter().filter(|(name, _)| wanted(name)));
+        }
+        // The rows of a has-many are its records as they are, whatever `edit` answers.
+        for (name, rows) in rows {
+            if values.contains_key(&name) || sent.contains(&name.as_str()) {
+                values.insert(name, rows);
+            }
+        }
+        Ok(values)
+    }
+
+    /// What the database has for the fields `sent` and those kept from the user: the values of
+    /// columns and relations, the rows of has-many fields, and the names of the fields that are
+    /// neither.
+    pub(super) async fn database_values(
+        &self,
+        request: &Request,
+        (form, record): (&FormSpec<R::Model>, &R::Model),
+        withheld: &WithheldFields,
+        sent: &[&'static str],
+        seen: Seen<'_>,
+    ) -> laravel::Result<(StartValues, StartValues, Vec<&'static str>)> {
         let (mut values, mut others) = form.carried(record, |field| {
             sent.contains(&field.name) || (withheld.has(field.name) && !field.sometimes)
         });
@@ -361,21 +392,34 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         }
         let rows = self.own_rows(request, record, asked, seen.resources).await?;
         others.retain(|name| !rows.contains_key(*name));
-        // What the resource's `edit` starts the form with: all of it for a field the form sends,
-        // and what is no column's for one kept from the user.
-        if !(others.is_empty() && sent.is_empty())
-            && let Some(start) = R::edit_values(request, record).await?
-        {
-            let wanted = |name: &str| sent.contains(&name) || others.contains(&name);
-            values.extend(start.into_iter().filter(|(name, _)| wanted(name)));
-        }
-        // The rows of a has-many are its records as they are, whatever `edit` answers.
-        for (name, rows) in rows {
-            if values.contains_key(&name) || sent.contains(&name.as_str()) {
-                values.insert(name, rows);
-            }
-        }
-        Ok(values)
+        Ok((values, rows, others))
+    }
+
+    /// What the user's form of `record` sends with nothing changed, but for what the resource's
+    /// `edit` puts there.
+    pub(super) async fn drawn(
+        &self,
+        request: &Request,
+        (form, record): (&FormSpec<R::Model>, &R::Model),
+        reader: Reader<'_>,
+    ) -> laravel::Result<Vec<crate::routes::DrawnField>> {
+        let withheld = self.fields_withheld(request)?;
+        let sent = form.sent_unchanged(&withheld);
+        let seen = Seen {
+            resources: &reader.panel.resources,
+            visible: reader.visible,
+        };
+        let (values, rows, _) = self
+            .database_values(request, (form, record), &withheld, &sent, seen)
+            .await?;
+        let value = |name: &str| rows.get(name).or_else(|| values.get(name));
+        let fields = sent.into_iter().filter_map(|name| Some((name, value(name)?)));
+        let fields = fields.map(|(name, value)| crate::routes::DrawnField {
+            name,
+            boxes: form::typed(form, name, value, &reader.names(), reader.zone),
+            is_flag: value.is_boolean(),
+        });
+        Ok(fields.collect())
     }
 
     /// Every table the resource reads records with: its own, and its record page's.

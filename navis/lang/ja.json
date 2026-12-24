@@ -430,6 +430,8 @@
     "Everything": "すべて",
     "Save the changes": "変更を保存",
     "Name of this view": "このビューの名前",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "編集中に別の人がこれを「:value」に変更しました。自分の内容を残すには、もう一度保存してください。",
+    "Somebody changed this while you were editing. Save again to keep yours.": "編集中に別の人がこれを変更しました。自分の内容を残すには、もう一度保存してください。",
     "Shared with you": "共有されたビュー",
     "Shared": "共有中",
     "Share with everyone": "全員と共有",
