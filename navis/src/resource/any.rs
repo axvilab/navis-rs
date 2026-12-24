@@ -223,8 +223,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
-    /// Whether users may add records from a CSV file.
-    fn imports(&self) -> bool;
+    /// How users import records from a CSV file, when they may.
+    fn import(&self) -> Option<crate::import::ImportSpec>;
 
     /// What another table's columns of relations to this resource's model show, for a download:
     /// the records the user of `request` sees, by their value in `owner` (the key by default),
@@ -470,6 +470,10 @@ pub(crate) trait AnyResource: Send + Sync {
         picker: &'a form::Picker,
         most: u64,
     ) -> Boxed<'a, Option<Vec<Offered>>>;
+
+    /// The keys of the records the user of `request` sees whose value in `by` is `value`, two at the
+    /// most.
+    fn keys_with<'a>(&'a self, request: &'a Request, by: Owner, value: &'a str) -> Boxed<'a, Vec<String>>;
 
     /// The columns whose values no two records share, as the database says.
     fn unique_columns<'a>(&'a self) -> Boxed<'a, Vec<&'static str>>;

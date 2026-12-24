@@ -129,7 +129,7 @@ pub mod __private {
     pub use crate::any_record::any_record_allowed;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
-    pub use crate::form::{FieldsCheck, check_fields};
+    pub use crate::form::{FieldsCheck, check_fields, validated};
     pub use crate::menu::{MenuEntry, page_entry};
     pub use crate::page::{
         ErasedPage, OwnPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record,

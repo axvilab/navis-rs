@@ -357,14 +357,18 @@ impl<M: Model, C: Cursor> Table<M, C> {
     ///
     /// The file may be in UTF-8, UTF-16 or a Windows encoding, with commas, semicolons, tabs or
     /// vertical bars: both are guessed, and the user may change them. A field of files, of several
-    /// values or of rows isn't filled from a file.
+    /// values or of rows isn't filled from a file. Every row is checked by the form's rules before
+    /// any is saved, and those that aren't saved come back as a file with why.
+    ///
+    /// [`Import::match_by`](crate::Import::match_by) has rows change the records there are.
     ///
     /// # Panics
     ///
-    /// At start, when the resource has no form for a new record.
+    /// At start, when the resource has no form for a new record, or none for a record its rows
+    /// change, or that form has no field of the column they are matched by.
     #[must_use]
-    pub fn import_csv(self, import: crate::import::Import) -> Table<M, C::Settled> {
-        self.setting(|table| table.import = Some(import))
+    pub fn import_csv<S>(self, import: crate::import::Import<M, S>) -> Table<M, C::Settled> {
+        self.setting(|table| table.import = Some(import.spec()))
     }
 }
 

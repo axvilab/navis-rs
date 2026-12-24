@@ -595,8 +595,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.is_some()
     }
 
-    fn imports(&self) -> bool {
-        self.table.import.is_some()
+    fn import(&self) -> Option<crate::import::ImportSpec> {
+        self.table.import
     }
 
     fn titles<'a>(
@@ -1138,6 +1138,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (owner, title) = (picker.owner.map(|owner| owner.name), picker.title.as_ref());
             let few = rows.len() as u64 <= most;
             Ok(few.then(|| rows.iter().map(|row| offered::<R>(row, owner, title)).collect()))
+        })
+    }
+
+    fn keys_with<'a>(&'a self, request: &'a Request, by: Owner, value: &'a str) -> Boxed<'a, Vec<String>> {
+        Box::pin(async move {
+            let query = self.among(R::scoped(request).await?, Some(by), &[value.to_owned()]);
+            Ok(query.limit(2).get().await?.iter().map(list::key_of).collect())
         })
     }
 

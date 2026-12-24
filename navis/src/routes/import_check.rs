@@ -9,6 +9,7 @@ use laravel::axum::body::Body;
 use laravel::axum::extract::Request as RawRequest;
 use laravel::http::HeaderValue;
 
+use super::cells::{Laid, lay_change};
 use super::field_actions::{refused_picks, sent_picks};
 use super::save::{
     Conditions, FormSent, as_the_input_struct_reads_it, put_stand_ins, resource_shapes, with_whole_morphs,
@@ -116,8 +117,10 @@ pub(crate) async fn import_check<U: PanelUser>(
         let started = Instant::now();
         let mut rows = Rows::new(&state, &visit, &ready, &request).await?;
         for (at, row) in ready.sheet.rows.iter().enumerate().skip(checked.done) {
-            let problems = rows.problems(&parts, at, row).await?;
-            if !problems.is_empty() {
+            let (changes, problems) = rows.problems(&parts, at, row).await?;
+            if problems.is_empty() {
+                checked.changes += usize::from(changes);
+            } else {
                 checked.wrong.push(WrongRow {
                     line: row.line,
                     name: name_of(&ready, row).to_owned(),
@@ -165,11 +168,21 @@ fn check_page<U: PanelUser>(
     });
     let good = checked.done - checked.wrong.len();
     data["good"] = Value::from((good > 0).then(|| number(good)));
-    data["good_and_wrong"] = Value::from(state.0.i18n.get(
-        &visit.lang,
-        "Ready to import: :good. To fix: :wrong.",
-        &[("good", number(good)), ("wrong", number(checked.wrong.len()))],
-    ));
+    let wrong = ("wrong", number(checked.wrong.len()));
+    let text = |key: &str, values: &[(&str, String)]| state.0.i18n.get(&visit.lang, key, values);
+    data["matches"] = Value::from(ready.resource.import().is_some_and(|import| import.by.is_some()));
+    data["good_and_wrong"] = Value::from(if ready.resource.import().is_some_and(|import| import.by.is_some()) {
+        let (added, changed) = (number(good - checked.changes), number(checked.changes));
+        text(
+            "New: :added. To change: :changed. To fix: :wrong.",
+            &[("added", added), ("changed", changed), wrong],
+        )
+    } else {
+        text(
+            "Ready to import: :good. To fix: :wrong.",
+            &[("good", number(good)), wrong],
+        )
+    });
     list_rows(&mut data, visit, &checked.wrong.iter().collect::<Vec<_>>());
     view("navis::import.check", data).into_response()
 }
@@ -215,6 +228,20 @@ struct Prepared {
     hidden: Vec<&'static str>,
     /// What is wrong with it before the input struct reads it.
     wrong: InvalidInput,
+    /// The record it changes, and the columns it changes there.
+    change: Option<(String, Vec<&'static str>)>,
+}
+
+impl Prepared {
+    /// Of a row that goes no further.
+    fn refused(request: Request, wrong: InvalidInput) -> Self {
+        Self {
+            request,
+            hidden: Vec::new(),
+            wrong,
+            change: None,
+        }
+    }
 }
 
 /// Checks or saves the rows of one request.
@@ -224,10 +251,14 @@ pub(super) struct Rows<'a, U> {
     ready: &'a Ready<'a>,
     /// The request that asked for the check.
     request: &'a Request,
-    check: FormCheck,
+    /// Of the form for a new record, when rows may be new ones.
+    check: Option<FormCheck>,
+    labels: Vec<(std::borrow::Cow<'static, str>, crate::i18n::Label)>,
     waits: Vec<Wait>,
     decimal: Option<Decimal>,
     dates: Option<DateOrder>,
+    /// The columns whose values no two records share.
+    unique: Vec<&'static str>,
     /// For each field whose values are unique, the row that has each of them first.
     first: Vec<(&'static str, HashMap<String, usize>)>,
     related: HashMap<(&'static str, Option<String>), Related>,
@@ -248,20 +279,29 @@ impl<'a, U: PanelUser> Rows<'a, U> {
     ) -> laravel::Result<Self> {
         let names = reader(state, visit).names();
         let (decimal, dates) = ready.waiting.guess(&ready.fields, &ready.sheet);
+        let import = ready.resource.import();
+        let adds = import.is_none_or(|import| import.adds);
         let unique = ready.resource.unique_columns().await?;
         let mut rows = Self {
             state,
             visit,
             ready,
             request,
-            check: ready.resource.form_check(request, None, names).await?,
+            check: match adds {
+                true => Some(ready.resource.form_check(request, None, names).await?),
+                false => None,
+            },
+            labels: ready.resource.field_labels(&reader(state, visit).names()),
             waits: ready.resource.waits(request, false)?,
             decimal: ready.waiting.decimal.or(known(decimal)),
             dates: ready.waiting.dates.or(known(dates)),
+            unique,
             first: Vec::new(),
             related: HashMap::new(),
         };
-        for field in ready.fields.iter().filter(|field| unique.contains(&field.name)) {
+        let by = import.and_then(|import| import.by).map(|by| by.name);
+        let once = |field: &&FieldView| rows.unique.contains(&field.name) || by == Some(field.name);
+        for field in ready.fields.iter().filter(once).collect::<Vec<_>>() {
             let mut first = HashMap::new();
             for (at, row) in ready.sheet.rows.iter().enumerate() {
                 if let Some(Ok(value)) = rows.cell(field, row).map(|cell| rows.read(field, cell))
@@ -342,16 +382,17 @@ impl<'a, U: PanelUser> Rows<'a, U> {
     }
 
     /// The value of the record `cell` names in `field`, by its title; `typed` is what the row has in
-    /// the fields before it.
+    /// the fields before it, and `key` the record it changes.
     async fn record(
         &mut self,
         field: &'static str,
         cell: &str,
         typed: &serde_json::Map<String, Value>,
+        key: Option<&str>,
     ) -> laravel::Result<Result<String, String>> {
         let given = if self.waits.iter().any(|wait| wait.field == field) {
             let reader = reader(self.state, self.visit);
-            given_to(self.ready.resource, field, self.request, typed, None, reader).await?
+            given_to(self.ready.resource, field, self.request, typed, key, reader).await?
         } else {
             None
         };
@@ -416,8 +457,14 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         })
     }
 
-    /// What the form would send for `row`, and what is wrong with its values already.
-    async fn input(&mut self, at: usize, row: &Row) -> laravel::Result<(serde_json::Map<String, Value>, InvalidInput)> {
+    /// What the form would send for `row`, and what is wrong with its values already. For a row that
+    /// changes the record `key`, only what the file has a column for.
+    async fn input(
+        &mut self,
+        at: usize,
+        row: &Row,
+        key: Option<&str>,
+    ) -> laravel::Result<(serde_json::Map<String, Value>, InvalidInput)> {
         let mut input = serde_json::Map::new();
         let mut wrong = InvalidInput::new();
         let ready = self.ready;
@@ -426,11 +473,12 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         let (after, before): (Vec<&FieldView>, Vec<&FieldView>) = ready.fields.iter().partition(waits);
         for field in before.into_iter().chain(after) {
             let read = match self.cell(field, row) {
+                None if key.is_some() => continue,
                 // Not in the file: as the form starts, where a box not ticked says no.
                 None if field.control == "checkbox" && field.value.is_empty() => Ok("0".to_owned()),
                 None => Ok(field.value.clone()),
                 Some(cell) if field.picker.is_some() && !cell.is_empty() => {
-                    self.record(field.name, cell, &input).await?
+                    self.record(field.name, cell, &input, key).await?
                 }
                 Some(cell) => self.read(field, cell),
             };
@@ -461,21 +509,103 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         first.get(value).copied()
     }
 
-    /// The request `row` makes, as [`send_new`](super::save::send_new) readies the one of a form for a
-    /// new record.
+    /// The record `row` changes, when it is matched and there is one; else why it can't be told.
+    async fn matched(&self, row: &Row) -> laravel::Result<Result<Option<String>, InvalidInput>> {
+        let resource = self.ready.resource;
+        let Some(import) = resource.import() else {
+            return Ok(Ok(None));
+        };
+        let Some((by, field)) = import.by.and_then(|by| {
+            let field = self.ready.fields.iter().find(|field| field.name == by.name)?;
+            Some((by, field))
+        }) else {
+            return Ok(Ok(None));
+        };
+        let wrong = |message: String| Ok(Err(InvalidInput::new().with(by.name, message)));
+        // What can't be read is said with the rest of the row.
+        let value = self.cell(field, row).and_then(|cell| self.read(field, cell).ok());
+        let value = value.unwrap_or_default();
+        let named = [("value", value.clone())];
+        let mut keys = match value.is_empty() {
+            true => Vec::new(),
+            false => resource.keys_with(self.request, by, &value).await?,
+        };
+        match keys.len() {
+            0 if import.adds => Ok(Ok(None)),
+            0 if value.is_empty() => wrong(self.text("Nothing says which record this row is.", &[])),
+            0 => wrong(self.text("No record has “:value” here.", &named)),
+            1 => Ok(Ok(keys.pop())),
+            _ => wrong(self.text("Several records have “:value” here.", &named)),
+        }
+    }
+
+    /// The request `row` makes: that of a form for a new record, or for the one it is matched with.
     async fn prepare(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Prepared> {
-        let (input, wrong) = self.input(at, row).await?;
+        match self.matched(row).await? {
+            Ok(None) => self.prepare_new(parts, at, row).await,
+            Ok(Some(key)) => self.prepare_change(parts, at, row, key).await,
+            Err(wrong) => Ok(Prepared::refused(
+                row_request(parts, serde_json::Map::new()).await?,
+                wrong,
+            )),
+        }
+    }
+
+    /// The request that changes the record `key` as `row` says.
+    async fn prepare_change(&mut self, parts: &Parts, at: usize, row: &Row, key: String) -> laravel::Result<Prepared> {
+        let (state, visit, resource) = (self.state, self.visit, self.ready.resource);
+        let by = resource.import().and_then(|import| import.by).map(|by| by.name);
+        let (input, wrong) = self.input(at, row, Some(&key)).await?;
+        let mut request = row_request(parts, serde_json::Map::new()).await?;
+        let mut left_out = resource.withheld_fields(&request)?;
+        left_out.extend(resource.unsent_fields(&request, true)?);
+        // A password isn't emptied, and the value the record was found by is its own.
+        let empty_passwords = resource.password_fields().into_iter();
+        left_out.extend(empty_passwords.filter(|name| input.get(*name).is_none_or(Value::is_null)));
+        let fields = self.ready.fields.iter().map(|field| field.name);
+        let changes: Vec<(&'static str, Value)> = fields
+            .filter(|name| Some(*name) != by && !left_out.contains(name))
+            .filter(|name| !wrong.errors().contains_key(*name))
+            .filter_map(|name| Some((name, input.get(name)?.clone())))
+            .collect();
+        let laid = lay_change(
+            state,
+            visit,
+            &mut request,
+            resource,
+            &key,
+            &changes,
+            (true, &self.unique),
+        )
+        .await;
+        let (hidden, refused) = match laid {
+            Ok(Laid::Ready(hidden, refused)) => (hidden, refused),
+            Ok(Laid::Missing) => {
+                let gone = self.text("This record is gone.", &[]);
+                return Ok(Prepared::refused(request, InvalidInput::new().with(KEY, gone)));
+            }
+            Err(error) if error.status() == StatusCode::FORBIDDEN => {
+                let refused = self.text("You may not change this record.", &[]);
+                return Ok(Prepared::refused(request, InvalidInput::new().with(KEY, refused)));
+            }
+            Err(error) => return Err(error),
+        };
+        let columns = changes.into_iter().map(|(name, _)| name);
+        let columns = columns.filter(|name| !hidden.contains(name)).collect();
+        Ok(Prepared {
+            request,
+            wrong: crate::form::with_kinds(Some(wrong), refused),
+            hidden,
+            change: Some((key, columns)),
+        })
+    }
+
+    /// The request of a form for a new record, readied as [`send_new`](super::save::send_new) does.
+    async fn prepare_new(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Prepared> {
+        let (input, wrong) = self.input(at, row, None).await?;
         let (state, visit, resource) = (self.state, self.visit, self.ready.resource);
         let reader = reader(state, visit);
-        let mut parts = parts.clone();
-        let json = HeaderValue::from_static("application/json");
-        parts.headers.insert("accept", json.clone());
-        parts.headers.insert("content-type", json);
-        parts.headers.remove("content-length");
-        let body = Body::from(serde_json::to_vec(&input)?);
-        let (_, mut request) = split(RawRequest::from_parts(parts, body)).await?;
-        // Where a middleware has read the page's own form, the parts carry that and not the body.
-        request.transform_input(move |sent| *sent = input.clone());
+        let mut request = row_request(parts, input).await?;
         let withheld = resource.withheld_fields(&request)?;
         without_unsent(&mut request, withheld);
         with_whole_morphs(&mut request, resource, None).await?;
@@ -495,14 +625,32 @@ impl<'a, U: PanelUser> Rows<'a, U> {
             request,
             hidden,
             wrong: crate::form::with_kinds(Some(wrong), Some(refused)),
+            change: None,
         })
     }
 
-    /// Everything wrong with `row`, each with its field's label.
-    async fn problems(&mut self, parts: &Parts, at: usize, row: &Row) -> laravel::Result<Vec<(String, String)>> {
+    /// Whether `row` changes a record there is, and everything wrong with it, each with its field's
+    /// label.
+    async fn problems(
+        &mut self,
+        parts: &Parts,
+        at: usize,
+        row: &Row,
+    ) -> laravel::Result<(bool, Vec<(String, String)>)> {
         let ready = self.prepare(parts, at, row).await?;
-        let read = self.check.whole(ready.request).await?;
-        Ok(self.said(crate::form::with_kinds(Some(ready.wrong), read), &ready.hidden))
+        let read = match (&ready.change, &self.check) {
+            (Some((key, _)), _) => {
+                let names = reader(self.state, self.visit).names();
+                let resource = self.ready.resource;
+                let check = resource.form_check(&ready.request, Some(key), names).await?;
+                check.whole(ready.request).await?
+            }
+            (None, Some(check)) => check.whole(ready.request).await?,
+            (None, None) => None,
+        };
+        let changes = ready.change.is_some();
+        let errors = crate::form::with_kinds(Some(ready.wrong), read);
+        Ok((changes, self.said(errors, &ready.hidden)))
     }
 
     /// Saves `row` as a form would, or says what is wrong with it.
@@ -516,24 +664,36 @@ impl<'a, U: PanelUser> Rows<'a, U> {
         if !ready.wrong.is_empty() {
             return Ok(self.said(ready.wrong, &ready.hidden));
         }
-        let rows = Default::default();
         let seen = self.visit.seen(self.state);
         let hidden = ready.hidden.clone();
-        let saved = self
-            .ready
-            .resource
-            .store(&ready.request, (hidden, rows), None, seen, None)
-            .await?;
+        let resource = self.ready.resource;
+        let saved = match &ready.change {
+            Some((_, columns)) if columns.is_empty() => return Ok(Vec::new()),
+            Some((key, columns)) => {
+                let removed = crate::resource::Removed {
+                    hidden,
+                    ..Default::default()
+                };
+                resource
+                    .update(&ready.request, key, removed, None, seen, columns)
+                    .await?
+            }
+            None => {
+                let new = (hidden, Default::default());
+                resource.store(&ready.request, new, None, seen, None).await?
+            }
+        };
         Ok(match saved {
             Saved::Invalid(errors) => self.said(errors, &ready.hidden),
-            Saved::Done(..) | Saved::Missing | Saved::Outside(_) => Vec::new(),
+            Saved::Missing => vec![(String::new(), self.text("This record is gone.", &[]))],
+            Saved::Done(..) | Saved::Outside(_) => Vec::new(),
         })
     }
 
     /// `errors` as the page says them, each with its field's label.
     fn said(&self, errors: InvalidInput, hidden: &[&'static str]) -> Vec<(String, String)> {
         let (state, visit) = (self.state, self.visit);
-        let errors = crate::i18n::relabel(errors, &self.check.labels, &state.0.i18n, &visit.lang);
+        let errors = crate::i18n::relabel(errors, &self.labels, &state.0.i18n, &visit.lang);
         let label = |name: &str| {
             let field = self.ready.fields.iter().find(|field| field.name == name);
             field.map(|field| field.label.clone()).unwrap_or_default()
@@ -547,6 +707,23 @@ impl<'a, U: PanelUser> Rows<'a, U> {
             .flat_map(|(name, messages)| messages.iter().map(|message| (label(name), message.clone())))
             .collect()
     }
+}
+
+/// What is wrong with a row as a whole is said under.
+const KEY: &str = "_row";
+
+/// A request of the panel's own that sends `input`, made from the parts of the one that asked.
+async fn row_request(parts: &Parts, input: serde_json::Map<String, Value>) -> laravel::Result<Request> {
+    let mut parts = parts.clone();
+    let json = HeaderValue::from_static("application/json");
+    parts.headers.insert("accept", json.clone());
+    parts.headers.insert("content-type", json);
+    parts.headers.remove("content-length");
+    let body = Body::from(serde_json::to_vec(&input)?);
+    let (_, mut request) = split(RawRequest::from_parts(parts, body)).await?;
+    // Where a middleware has read the page's own form, the parts carry that and not the body.
+    request.transform_input(move |sent| *sent = input.clone());
+    Ok(request)
 }
 
 fn known<T>(guess: Guess<T>) -> Option<T> {

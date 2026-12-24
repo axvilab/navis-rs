@@ -997,7 +997,7 @@ fn writes(
 
     let validate = |input: &Type| {
         quote! {
-            let mut input: #input = match request.validate().await {
+            let mut input: #input = match ::navis::__private::validated::<#input>(request).await {
                 ::std::result::Result::Ok(input) => input,
                 ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
                     return ::std::result::Result::Ok(::std::result::Result::Err(errors));

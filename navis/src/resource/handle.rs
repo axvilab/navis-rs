@@ -90,10 +90,20 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             check_withheld::<R>(form, creates, edits);
         }
         check_cells::<R>(&table, form.as_ref(), edits);
-        assert!(
-            table.import.is_none() || (form.is_some() && creates),
-            "Navis: the table of `{name}` has `.import_csv(..)`, which fills the form for a new record, and it has none"
-        );
+        if let Some(import) = &table.import {
+            assert!(
+                !import.adds || (form.is_some() && creates),
+                "Navis: the table of `{name}` has `.import_csv(..)`, which fills the form for a new record, and it has none"
+            );
+            if let Some(by) = import.by {
+                let field = form.as_ref().is_some_and(|form| form.has_field(by.name));
+                assert!(
+                    edits && field,
+                    "Navis: the import of `{name}` matches its rows by `{}`, which needs a form for a record with a field of that name",
+                    by.name
+                );
+            }
+        }
         check_replicate::<R>(&actions, creates);
         let named = R::relations(Relations::generated(relations.clone())).finished();
         let related_layout = named.layout_asked();

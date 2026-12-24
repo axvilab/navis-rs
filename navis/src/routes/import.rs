@@ -21,15 +21,26 @@ pub(super) async fn importing<'a, U: PanelUser>(
     request: &Request,
 ) -> laravel::Result<(&'a dyn AnyResource, Vec<FieldView>, Vec<String>)> {
     let resource = resource_of(state, visit, slug)?;
-    if !resource.imports() {
+    let Some(import) = resource.import() else {
         return Err(laravel::abort(404));
-    }
-    let may_create = resource.may_create(request).await?;
-    if !may_create.allowed() {
-        return Err(refusal::error(&may_create));
+    };
+    if import.adds {
+        let may_create = resource.may_create(request).await?;
+        if !may_create.allowed() {
+            return Err(refusal::error(&may_create));
+        }
     }
     let sections = resource.new_form(request, reader(state, visit)).await?;
-    let (fields, missing) = import::fields(sections);
+    let (mut fields, mut missing) = import::fields(sections);
+    if let Some(by) = import.by {
+        // A record there is has the rest already.
+        for field in &mut fields {
+            field.required = field.name == by.name;
+        }
+        if !import.adds {
+            missing.clear();
+        }
+    }
     Ok((resource.as_ref(), fields, missing))
 }
 

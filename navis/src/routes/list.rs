@@ -76,7 +76,10 @@ pub(crate) async fn list<U: PanelUser>(
             "refused": why(&state, &visit.lang, &may_create),
         });
     }
-    if resource.imports() && may_create.allowed() {
+    if resource
+        .import()
+        .is_some_and(|import| !import.adds || may_create.allowed())
+    {
         data["import_url"] = Value::from(format!("{}/_import", data["list_url"].as_str().unwrap_or_default()));
     }
     // The address the table is shown at, as the table writes it: a filter's form sends a range
