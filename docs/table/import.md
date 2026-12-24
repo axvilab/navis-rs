@@ -39,16 +39,16 @@ the end there.
 ## Changing the records there are
 
 ```rust
-.import_csv(Import::new().match_by(Product::sku))
+.import_csv(Import::new().match_by(Shipment::number))
 ```
 
-A row whose SKU a product has changes that product, and any other row is a new one. Only the file's columns are written:
-a list of SKUs and prices leaves the rest as it is. An empty cell empties its field.
+A row whose number a shipment has changes that shipment, and any other row is a new one. Only the file's columns are
+written: a list of numbers and totals leaves the rest as it is. An empty cell empties its field.
 
-For a supplier's price list, which shouldn't add products:
+For a carrier's list of costs, which shouldn't add shipments:
 
 ```rust
-.import_csv(Import::new().match_by(Product::sku).update_only())
+.import_csv(Import::new().match_by(Shipment::number).update_only())
 ```
 
 Match by a column no two records share. It must be a field of the form.

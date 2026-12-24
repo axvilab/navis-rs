@@ -6,8 +6,8 @@ use laravel::time::civil::Date;
 use laravel::time::{Timestamp, ToSpan};
 use navis::block::CodeLanguage;
 use navis::{
-    AfterSave, Color, Columns, Complete, Currency, Direction, Form, Icon, PageContext, PageSize, Place, Resource,
-    Table, Width, Window,
+    AfterSave, Color, Columns, Complete, Currency, Direction, Form, Icon, Import, PageContext, PageSize, Place,
+    Resource, Table, Width, Window,
 };
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +106,7 @@ impl Resource for Shipments {
             .page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All])
             .per_page(PageSize::Rows(20))
             .export_csv()
+            .import_csv(Import::new().match_by(Shipment::number))
     }
 
     fn form(form: Form<Shipment>) -> Form<Shipment> {
@@ -210,6 +211,10 @@ impl Resource for SteppedShipments {
     const SLUG: Option<&'static str> = Some("stepped-shipments");
     const IN_MENU: bool = false;
 
+    fn table(table: Table<Shipment>) -> Table<Shipment> {
+        table.import_csv(Import::new())
+    }
+
     fn form(form: Form<Shipment>) -> Form<Shipment, impl Complete> {
         form.step("Shipment")
             .description("What is sent, and who sends it.")
@@ -223,5 +228,19 @@ impl Resource for SteppedShipments {
             .field(Shipment::sent_on)
             .field(Shipment::is_insured)
             .field(Shipment::notes)
+    }
+}
+
+/// The carrier's list of what each shipment costs: it adds none.
+pub struct ShipmentCosts;
+
+#[navis::resource(input = StoreShipment, relations(supplier))]
+impl Resource for ShipmentCosts {
+    type Model = Shipment;
+    const SLUG: Option<&'static str> = Some("shipment-costs");
+    const IN_MENU: bool = false;
+
+    fn table(table: Table<Shipment>) -> Table<Shipment> {
+        table.import_csv(Import::new().match_by(Shipment::number).update_only())
     }
 }
