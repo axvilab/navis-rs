@@ -96,7 +96,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 "Navis: the table of `{name}` has `.import_csv(..)`, which fills the form for a new record, and it has none"
             );
             if let Some(by) = import.by {
-                let field = form.as_ref().is_some_and(|form| form.has_field(by.name));
+                let field = form
+                    .as_ref()
+                    .is_some_and(|form| form.names().any(|name| name == by.name));
                 assert!(
                     edits && field,
                     "Navis: the import of `{name}` matches its rows by `{}`, which needs a form for a record with a field of that name",

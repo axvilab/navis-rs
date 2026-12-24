@@ -4,6 +4,7 @@
 pub(crate) mod cell;
 pub(crate) mod file;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::marker::PhantomData;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -12,12 +13,14 @@ use std::time::{Duration, SystemTime};
 use laravel::model::Column;
 use laravel::storage::{self, Disk};
 use laravel::stream::StreamExt;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use self::cell::{DateOrder, Decimal, Guess};
-use self::file::Sheet;
+use self::file::{Sheet, Unreadable};
 use crate::form::{FieldView, SectionView};
+use crate::i18n::Label;
 use crate::relation::Owner;
 
 /// How a table's records are imported from a CSV file, for
@@ -115,6 +118,9 @@ const DIRECTORY: &str = "navis-imports";
 /// How long a file waits for its import.
 const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 const ID_LENGTH: usize = 32;
+/// The largest file read back, in bytes: more than one that may be sent, for the list of what is wrong
+/// with its rows. The disk's own limit is less than a file may have.
+const LARGEST: u64 = 64 * 1024 * 1024;
 
 /// A file that waits on the server, and what the user said of it so far.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -137,6 +143,11 @@ pub(crate) struct Waiting {
 }
 
 impl Waiting {
+    /// The rows of the file, whose bytes are `bytes`.
+    pub(crate) fn sheet(&self, bytes: &[u8]) -> Result<Sheet, Unreadable> {
+        file::read(&file::decode(bytes, &self.encoding)?, self.separator)
+    }
+
     /// What the values of `sheet` in the columns chosen say of how they are written.
     pub(crate) fn guess(&self, fields: &[FieldView], sheet: &Sheet) -> (Guess<Decimal>, Guess<DateOrder>) {
         let cells = |wanted: fn(&FieldView) -> bool| {
@@ -171,6 +182,8 @@ pub(crate) struct Checked {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WrongRow {
+    /// Its place among the rows.
+    pub at: usize,
     pub line: u64,
     /// The row's first value, for people to know it by.
     pub name: String,
@@ -188,13 +201,6 @@ pub(crate) struct Written {
     pub begun: bool,
     /// How many rows in a row the server itself failed on.
     pub failing: usize,
-}
-
-/// A row that wasn't saved: its place among the rows, and what the page says of it.
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct Unsaved {
-    pub at: usize,
-    pub row: WrongRow,
 }
 
 pub(crate) fn is_number(field: &FieldView) -> bool {
@@ -222,48 +228,53 @@ pub(crate) async fn keep(bytes: Vec<u8>, waiting: &Waiting) -> laravel::Result<S
     Ok(id)
 }
 
+async fn put_json(id: &str, name: &str, value: &impl Serialize) -> laravel::Result<()> {
+    storage::disk(DISK)?
+        .put(&path(id, name), serde_json::to_string(value)?)
+        .await
+}
+
+/// `None` when there is no such file yet.
+async fn json_of<T: DeserializeOwned>(id: &str, name: &str) -> laravel::Result<Option<T>> {
+    let disk = storage::disk(DISK)?;
+    if disk.missing(&path(id, name)).await? {
+        return Ok(None);
+    }
+    let bytes = disk.get_with_limit(&path(id, name), LARGEST).await?;
+    Ok(Some(serde_json::from_slice(&bytes)?))
+}
+
 /// Keeps what was said of a file. Its rows are to be checked anew.
 pub(crate) async fn save(id: &str, waiting: &Waiting) -> laravel::Result<()> {
-    storage::disk(DISK)?
-        .put(&path(id, "json"), serde_json::to_string(waiting)?)
-        .await?;
+    put_json(id, "json", waiting).await?;
     save_checked(id, &Checked::default()).await
 }
 
+/// How far the check of a file that [`find`] found has come.
+pub(crate) async fn checked(id: &str) -> laravel::Result<Checked> {
+    Ok(json_of(id, "check.json").await?.unwrap_or_default())
+}
+
 pub(crate) async fn save_checked(id: &str, checked: &Checked) -> laravel::Result<()> {
-    storage::disk(DISK)?
-        .put(&path(id, "check.json"), serde_json::to_string(checked)?)
-        .await
+    put_json(id, "check.json", checked).await
 }
 
 /// How far the writing of a file that [`find`] found has come; `None` before it starts.
 pub(crate) async fn written(id: &str) -> laravel::Result<Option<Written>> {
-    let disk = storage::disk(DISK)?;
-    if disk.missing(&path(id, "written.json")).await? {
-        return Ok(None);
-    }
-    Ok(Some(disk.json(&path(id, "written.json")).await?))
+    json_of(id, "written.json").await
 }
 
 pub(crate) async fn save_written(id: &str, written: &Written) -> laravel::Result<()> {
-    storage::disk(DISK)?
-        .put(&path(id, "written.json"), serde_json::to_string(written)?)
-        .await
+    put_json(id, "written.json", written).await
 }
 
 /// The rows that weren't saved. Kept beside the count, which changes with each row.
-pub(crate) async fn unsaved(id: &str) -> laravel::Result<Vec<Unsaved>> {
-    let disk = storage::disk(DISK)?;
-    if disk.missing(&path(id, "unsaved.json")).await? {
-        return Ok(Vec::new());
-    }
-    disk.json(&path(id, "unsaved.json")).await
+pub(crate) async fn unsaved(id: &str) -> laravel::Result<Vec<WrongRow>> {
+    Ok(json_of(id, "unsaved.json").await?.unwrap_or_default())
 }
 
-pub(crate) async fn save_unsaved(id: &str, unsaved: &[Unsaved]) -> laravel::Result<()> {
-    storage::disk(DISK)?
-        .put(&path(id, "unsaved.json"), serde_json::to_string(unsaved)?)
-        .await
+pub(crate) async fn save_unsaved(id: &str, unsaved: &[WrongRow]) -> laravel::Result<()> {
+    put_json(id, "unsaved.json", &unsaved).await
 }
 
 /// Holds the import `id` for one request: two at once would write its rows twice.
@@ -289,26 +300,19 @@ impl Drop for Held {
     }
 }
 
-/// How far the check of a file that [`find`] found has come.
-pub(crate) async fn checked(id: &str) -> laravel::Result<Checked> {
-    storage::disk(DISK)?.json(&path(id, "check.json")).await
-}
-
 /// The file with this id that `user` sent for `resource`, and its bytes.
 pub(crate) async fn find(id: &str, user: &Value, resource: &str) -> laravel::Result<Option<(Waiting, Vec<u8>)>> {
     // It becomes a part of a path.
     if id.len() != ID_LENGTH || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Ok(None);
     }
-    let disk = storage::disk(DISK)?;
-    if disk.missing(&path(id, "json")).await? {
+    let Some(waiting) = json_of::<Waiting>(id, "json").await? else {
         return Ok(None);
-    }
-    let waiting: Waiting = disk.json(&path(id, "json")).await?;
+    };
     if waiting.user != *user || waiting.resource != resource {
         return Ok(None);
     }
-    let bytes = disk.get(&path(id, "csv")).await?;
+    let bytes = storage::disk(DISK)?.get_with_limit(&path(id, "csv"), LARGEST).await?;
     Ok(Some((waiting, bytes.to_vec())))
 }
 
@@ -351,7 +355,11 @@ pub(crate) fn fields(sections: Vec<SectionView>) -> (Vec<FieldView>, Vec<String>
 
 /// Finds each field its column, by the field's name or its label: in the user's language, or in
 /// English as `english` has them, since a file often comes from another program.
-pub(crate) fn match_columns(fields: &[FieldView], english: &[FieldView], sheet: &Sheet) -> BTreeMap<String, usize> {
+pub(crate) fn match_columns(
+    fields: &[FieldView],
+    english: &[(Cow<'static, str>, Label)],
+    sheet: &Sheet,
+) -> BTreeMap<String, usize> {
     let headings: Vec<String> = sheet.headings.iter().map(|heading| plain(heading)).collect();
     let mut columns = BTreeMap::new();
     for field in fields {
@@ -359,8 +367,8 @@ pub(crate) fn match_columns(fields: &[FieldView], english: &[FieldView], sheet: 
         names.extend(
             english
                 .iter()
-                .filter(|other| other.name == field.name)
-                .map(|other| plain(&other.label)),
+                .filter(|(name, _)| *name == field.name)
+                .map(|(_, label)| plain(&label.text)),
         );
         let found = headings.iter().enumerate().position(|(at, heading)| {
             !heading.is_empty() && names.contains(heading) && !columns.values().any(|taken| *taken == at)

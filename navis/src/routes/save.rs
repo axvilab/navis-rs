@@ -66,17 +66,7 @@ pub(super) async fn send_new<U: PanelUser>(
         return page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
     }
     let resource = resource_of(state, &visit, &slug)?;
-    // First of all, so nothing reads what came for a field the user isn't allowed.
-    let withheld = resource.withheld_fields(&request)?;
-    without_unsent(&mut request, withheld);
-    with_whole_morphs(&mut request, resource.as_ref(), None).await?;
-    let asked = resource.conditions(&request, false)?;
-    let conditions = Conditions::sent(&mut request, asked).await?;
-    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (state, &visit.lang));
-    let unsent = resource.unsent_fields(&request, false)?;
-    without_unsent(&mut request, unsent);
-    let empty = resource.stand_ins(&request, None, visit.seen(state)).await?;
-    put_stand_ins(&mut request, empty);
+    let (conditions, typed) = ready_new(state, &visit, resource.as_ref(), &mut request).await?;
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
         Some(via) => Some(via_of(state, &visit, &request, resource.as_ref(), via).await?),
@@ -144,7 +134,18 @@ pub(super) async fn send_new<U: PanelUser>(
     }
     let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
-        None => refused_picks(state, &visit, resource.as_ref(), &request, &picks, (form, &hidden)).await?,
+        None => {
+            refused_picks(
+                state,
+                &visit,
+                resource.as_ref(),
+                &request,
+                &picks,
+                (form, &hidden),
+                |_| true,
+            )
+            .await?
+        }
     };
     let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
@@ -286,7 +287,7 @@ pub(super) async fn send_record<U: PanelUser>(
         Some(errors) => Some(errors),
         None => {
             let sent_as = (form, removed.hidden.as_slice());
-            refused_picks(state, &visit, resource.as_ref(), &request, &picks, sent_as).await?
+            refused_picks(state, &visit, resource.as_ref(), &request, &picks, sent_as, |_| true).await?
         }
     };
     let saved = match refused {
@@ -320,6 +321,28 @@ pub(super) async fn send_record<U: PanelUser>(
     answer(state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
 
+/// Readies what was sent for a new record, the form's or a row's of an imported file, for the form's
+/// input struct. The order matters.
+pub(super) async fn ready_new<U>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    request: &mut Request,
+) -> laravel::Result<(Conditions, Typed)> {
+    // First of all, so nothing reads what came for a field the user isn't allowed.
+    let withheld = resource.withheld_fields(request)?;
+    without_unsent(request, withheld);
+    with_whole_morphs(request, resource, None).await?;
+    let asked = resource.conditions(request, false)?;
+    let conditions = Conditions::sent(request, asked).await?;
+    let typed = as_the_input_struct_reads_it(request, &resource_shapes(resource), (state, &visit.lang));
+    let unsent = resource.unsent_fields(request, false)?;
+    without_unsent(request, unsent);
+    let empty = resource.stand_ins(request, None, visit.seen(state)).await?;
+    put_stand_ins(request, empty);
+    Ok((conditions, typed))
+}
+
 /// What the form sent, written as its input struct reads it: each field as its kind reads it
 /// (moments on the panel's clock in UTC, amounts of money in the units the field holds), lists
 /// tidied. Returns what was typed in the fields their kinds rewrote or couldn't read, so a form
@@ -333,7 +356,7 @@ pub(super) fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shape
 }
 
 /// What the fields of a resource's form need before its input struct reads them.
-pub(super) fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
+fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
     Shapes {
         kinds: resource.field_kinds(),
         lists: resource.list_shapes(),
@@ -506,7 +529,7 @@ pub(super) async fn with_whole_morphs(
 }
 
 /// Puts in what the input struct gets for the fields the user isn't allowed.
-pub(super) fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
+fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
     if own.is_empty() {
         return;
     }
@@ -517,6 +540,22 @@ pub(super) fn put_stand_ins(request: &mut Request, own: crate::resource::StartVa
 
 /// The key of what is wrong with a value the user isn't shown.
 const WITHHELD_KEY: &str = "_withheld";
+
+/// What is wrong as the user reads it: of each field by its label, in their language, without a word
+/// of the fields they aren't allowed.
+pub(super) fn for_reader(
+    state: &State,
+    lang: &str,
+    (resource, request): (&dyn AnyResource, &Request),
+    errors: InvalidInput,
+    labels: &[(std::borrow::Cow<'static, str>, crate::i18n::Label)],
+) -> laravel::Result<InvalidInput> {
+    if errors.is_empty() {
+        return Ok(errors);
+    }
+    let errors = without_withheld(state, lang, (resource, request), errors)?;
+    Ok(crate::i18n::relabel(errors, labels, &state.0.i18n, lang))
+}
 
 /// What is wrong, without a word of the fields the user isn't allowed: a rule's message may say
 /// their value. That one of them is wrong is said of the form as a whole.
@@ -848,9 +887,8 @@ async fn answer<U: PanelUser>(
     // What is wrong, said of each field by its label, in the reader's language.
     let saved = match saved {
         Saved::Invalid(errors) => {
-            let errors = without_withheld(state, &visit.lang, (resource, request), errors)?;
             let labels = resource.field_labels(&reader(state, visit).names());
-            let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
+            let errors = for_reader(state, &visit.lang, (resource, request), errors, &labels)?;
             Saved::Invalid(of_whole_morphs(errors, &resource.morph_fields()))
         }
         saved => saved,

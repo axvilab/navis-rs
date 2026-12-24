@@ -70,6 +70,11 @@ impl Formats {
         self.number_between(value, decimals, decimals)
     }
 
+    /// `count` of something, with grouping separators.
+    pub(crate) fn count(&self, count: usize) -> String {
+        self.number(count as f64, 0)
+    }
+
     /// `value` with grouping separators and between `min` and `max` decimals: rounded
     /// to `max`, then trailing zeros dropped down to `min`.
     pub fn number_between(&self, value: f64, min: u8, max: u8) -> String {

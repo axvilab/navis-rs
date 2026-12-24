@@ -82,13 +82,13 @@ pub use self::cursor::{
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 pub(crate) use self::depends::{Depends, Offers, Wait, WaitView};
-pub use self::precognition::{FieldsCheck, check_fields, validated};
+pub use self::precognition::{FieldsCheck, validated};
 pub(crate) use self::precognition::{FormCheck, Unchanged};
 pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, own_row};
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
-pub(crate) use self::typed::typed;
+pub(crate) use self::typed::{text, typed};
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;
 

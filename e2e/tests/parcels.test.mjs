@@ -75,6 +75,9 @@ it('what is typed at once is found, though the first page is asked for after it'
   // The box asks for it as it takes the focus, which may come this late.
   await page.evaluate(() => document.querySelector('[name=town_id]').tomselect.load(''))
   await until(...offers('Town 117'))
+  // The words taken away, the first page comes after all.
+  for (let more = 3; more > 0; more--) await page.keyboard.press('Backspace')
+  await until(`(${options})().length > 5`)
 })
 
 it('a list left with Escape stays closed when a late answer comes', async ({ page, open, click, until }) => {

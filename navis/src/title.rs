@@ -15,10 +15,10 @@ use crate::panel::Settings;
 /// A table on a connection: the connection's name, or `None` for the default one, and the table's.
 type TableOn = (Option<&'static str>, &'static str);
 
-/// By table: the first of the model's columns, in its order, that a unique index covers by
-/// itself, or `None` when no column is. Two connections may each have a table of the same name.
-fn unique_columns() -> &'static RwLock<HashMap<TableOn, Option<&'static str>>> {
-    static UNIQUE: OnceLock<RwLock<HashMap<TableOn, Option<&'static str>>>> = OnceLock::new();
+/// By table: the model's columns, in its order, that a unique index covers by itself. Two
+/// connections may each have a table of the same name.
+fn unique_columns() -> &'static RwLock<HashMap<TableOn, Vec<&'static str>>> {
+    static UNIQUE: OnceLock<RwLock<HashMap<TableOn, Vec<&'static str>>>> = OnceLock::new();
     UNIQUE.get_or_init(RwLock::default)
 }
 
@@ -29,8 +29,21 @@ fn table_on<M: Model>() -> TableOn {
 
 /// The model's first unique column, once [`learn`] has asked the database.
 pub(crate) fn unique_column<M: Model>() -> Option<&'static str> {
+    known_unique_columns::<M>()?.first().copied()
+}
+
+fn known_unique_columns<M: Model>() -> Option<Vec<&'static str>> {
     let known = unique_columns().read().unwrap_or_else(PoisonError::into_inner);
-    known.get(&table_on::<M>()).copied().flatten()
+    known.get(&table_on::<M>()).cloned()
+}
+
+/// The model's columns that a unique index covers by itself. Asks the database when nobody has.
+pub(crate) async fn unique_columns_of<M: Model>() -> laravel::Result<Vec<&'static str>> {
+    if let Some(known) = known_unique_columns::<M>() {
+        return Ok(known);
+    }
+    learn::<M>().await?;
+    Ok(known_unique_columns::<M>().unwrap_or_default())
 }
 
 /// By model: its columns that `.allowed(..)` keeps from some users, which no default title shows:
@@ -65,27 +78,20 @@ pub(crate) fn connection_of<M: Model>() -> laravel::Result<laravel::db::Connecti
     }
 }
 
-/// The model's columns that a unique index covers by itself, in the model's order, as the database
-/// says. Never the key, and never a column whose name says it holds a secret.
-pub(crate) async fn unique_columns_of<M: Model>() -> laravel::Result<Vec<&'static str>> {
+/// Asks the database for the model's table's indexes. Never the key, and never a column whose
+/// name says it holds a secret.
+pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
     let table = M::META.table;
     let indexes = connection_of::<M>()?.schema().indexes(table).await?;
-    Ok(M::META
-        .columns
-        .iter()
-        .map(|column| column.name)
-        .filter(|name| *name != M::META.key.name() && !crate::table::list::is_secret(name))
-        .filter(|name| {
-            indexes
-                .iter()
-                .any(|index| index.unique && !index.primary && index.columns.len() == 1 && index.columns[0] == *name)
-        })
-        .collect())
-}
-
-/// Asks the database for the model's first unique column.
-pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
-    let unique = unique_columns_of::<M>().await?.first().copied();
+    let covers = |name: &str| {
+        indexes
+            .iter()
+            .any(|index| index.unique && !index.primary && index.columns.len() == 1 && index.columns[0] == name)
+    };
+    let names = M::META.columns.iter().map(|column| column.name);
+    let unique = names
+        .filter(|name| *name != M::META.key.name() && !crate::table::list::is_secret(name) && covers(name))
+        .collect();
     unique_columns()
         .write()
         .unwrap_or_else(PoisonError::into_inner)

@@ -84,7 +84,8 @@ const MOST_PICKS: usize = 10_000;
 /// What the form sent that its fields don't offer, as messages at them: a pick outside the
 /// related resource's scope or the field's options, or, where the user doesn't see the related
 /// records, any other than the record's own; and, in a field that waits for another, what doesn't
-/// fit the other's value as it was sent. `hidden` are the fields hidden as the form was sent.
+/// fit the other's value as it was sent. `hidden` are the fields hidden as the form was sent, and
+/// only the fields that `concerns` says are asked about.
 pub(super) async fn refused_picks<U>(
     state: &State,
     visit: &Visit<U>,
@@ -92,6 +93,7 @@ pub(super) async fn refused_picks<U>(
     request: &Request,
     sent: &serde_json::Map<String, Value>,
     (form, hidden): (FormSent<'_>, &[&'static str]),
+    concerns: impl Fn(&str) -> bool,
 ) -> laravel::Result<Option<InvalidInput>> {
     let key = form.record();
     let reader = reader(state, visit);
@@ -100,6 +102,9 @@ pub(super) async fn refused_picks<U>(
     let mut refused = Vec::new();
     let mut too_many = Vec::new();
     for field in resource.picker_fields(request)? {
+        if !concerns(field) {
+            continue;
+        }
         let wait = waits.iter().find(|wait| wait.field == field);
         let other = wait.map(|wait| (wait.other, given.get(wait.other).map(String::as_str)));
         let for_other = other.and_then(|(_, given)| given);
@@ -168,7 +173,7 @@ pub(super) async fn refused_picks<U>(
         }
     }
     let mut values = Vec::new();
-    for wait in &waits {
+    for wait in waits.iter().filter(|wait| concerns(wait.field)) {
         let Some(offered) = wait.values(given.get(wait.other).map(String::as_str)) else {
             continue;
         };

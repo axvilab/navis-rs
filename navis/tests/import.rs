@@ -70,6 +70,7 @@ pub struct PriceInput {
     #[validate(min_value(0))]
     pub price_cents: i64,
     pub status: String,
+    #[validate(max_length(20))]
     pub notes: Option<String>,
 }
 
@@ -107,6 +108,23 @@ impl Resource for Supplies {
 
     fn table(table: Table<Product>) -> Table<Product> {
         table.import_csv(Import::new().match_by(Product::sku).update_only())
+    }
+}
+
+/// The same list for users who aren't shown the notes.
+pub struct Guarded;
+
+#[navis::resource(input = PriceInput)]
+impl Resource for Guarded {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("guarded");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.import_csv(Import::new().match_by(Product::sku).update_only())
+    }
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::notes).allowed(|_: &navis::PageContext<User>| false)
     }
 }
 
@@ -650,4 +668,72 @@ async fn an_import_that_only_updates_adds_nothing() -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+#[tokio::test]
+async fn a_value_the_user_isn_t_shown_isn_t_told_of() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    app.scope(async || {
+        // Breaks the rule of its notes.
+        let product = Product::create().name("Rope").sku("G-1").price_cents(1);
+        let notes = Some("Longer than its rule has it".to_owned());
+        product.status("draft").notes(notes).await
+    })
+    .await?;
+    let (checked, written) = import(&app, &admin, "guarded", "sku,name\nG-1,Cord\n").await;
+    for page in [checked, written] {
+        assert!(
+            page.contains("a value you can&#x27;t see here") || page.contains("a value you can&#039;t see here"),
+            "{page}"
+        );
+        assert!(
+            !page.contains("otes field") && !page.contains("20 characters"),
+            "{page}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_file_near_the_limit_is_read_again() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    let long = "x".repeat(9_000);
+    let rows: String = (0..1000).map(|at| format!("B-{at},{long}\n")).collect();
+    let page = sent(&app, &admin, &format!("SKU,Shelf\n{rows}")).await;
+    app.get(&page)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Rows: 1,000");
+    Ok(())
+}
+
+#[tokio::test]
+async fn rows_of_an_old_mac_s_file_are_told_apart() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    let before = names(&app).await?.len();
+    let text = "Name,SKU,Price cents,Status\rRope,O-1,1,draft\rHook,O-2,many,draft\rBolt,O-3,3,draft\r";
+    let page = sent(&app, &admin, text).await;
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[]))
+        .await
+        .assert_redirect();
+    app.post(format!("{page}/check"))
+        .acting_as(&admin)
+        .await
+        .assert_see("<td>3</td>")
+        .assert_see("Hook");
+    let write = format!("{page}/write");
+    app.post(&write)
+        .acting_as(&admin)
+        .form([("_start", "1")])
+        .await
+        .assert_redirect();
+    app.post(&write)
+        .acting_as(&admin)
+        .await
+        .assert_see("Saved: 2. Not saved: 1.");
+    assert_eq!(names(&app).await?[before..], ["Rope", "Bolt"]);
+    Ok(())
 }

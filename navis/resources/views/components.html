@@ -398,7 +398,9 @@
   {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
   {%- if searchable %} data-select-search data-script="{{ vendor_asset("navis", "vendor/tom-select-2.7.0.min.js") }}" data-no-results="{{ __("No results") }}" data-remove-label="{{ __("Remove :name", name="{name}") }}" data-placeholder="{{ search_placeholder if search_placeholder else __("Search…") }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
-  {%- if placeholder and not multiple %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
+  {#- Selected too when the value isn't among the options: with nothing marked the browser would show
+      the first of them in its place. -#}
+  {%- if placeholder and not multiple %}<option value=""{% if not value or not options | selectattr("value", "equalto", value) | list %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
   {%- for option in options %}<option value="{{ option.value }}"
     {%- if (multiple and option.value in values) or (not multiple and value and option.value == value) %} selected{% endif %}
     {%- if option.disabled | default(false) %} disabled{% endif %}

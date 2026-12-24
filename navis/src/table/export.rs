@@ -18,7 +18,7 @@ use crate::format::Formats;
 pub(crate) const CHUNK: u64 = 500;
 
 /// The byte order mark: Excel reads a CSV file as UTF-8 only with it, and other programs skip it.
-const BOM: &str = "\u{feff}";
+pub(crate) const BOM: &str = "\u{feff}";
 
 /// A column of the file: where its value comes from, and the decimals of the currency when it
 /// holds money in the currency's smallest unit.

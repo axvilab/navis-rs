@@ -588,6 +588,19 @@ async fn a_form_opens_with_what_fits(connection: ConnectionConfig) -> laravel::R
         "{cabin}"
     );
 
+    // What is stored and isn't offered any more: nothing is selected in its place.
+    app.scope(async || {
+        let mut trip = Trip::find(1).await?.expect("the trip");
+        trip.update().cabin(Some(Cabin::Bunk)).await
+    })
+    .await?;
+    let page = app.get("/admin/trips/1/edit").acting_as(&admin).await.text();
+    let cabin = item(&page, "cabin");
+    assert!(
+        cabin.contains("<option value=\"\" selected") && !cabin.contains("Bunk"),
+        "{cabin}"
+    );
+
     // Nothing is chosen yet in a new one.
     let html = app
         .get("/admin/trips/create")

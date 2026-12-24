@@ -32,33 +32,32 @@ pub(crate) enum Guess<T> {
     Unclear,
 }
 
-impl<T: Copy + PartialEq> Guess<T> {
-    fn and(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Unneeded, guess) | (guess, Self::Unneeded) => guess,
-            (Self::Known(one), Self::Known(two)) if one != two => Self::Unclear,
-            // One clear value tells how the unclear ones are written.
-            (Self::Known(known), _) | (_, Self::Known(known)) => Self::Known(known),
-            (Self::Unclear, Self::Unclear) => Self::Unclear,
+impl<T> Guess<T> {
+    pub(crate) fn known(self) -> Option<T> {
+        match self {
+            Self::Known(known) => Some(known),
+            Self::Unneeded | Self::Unclear => None,
         }
     }
 }
 
-/// Puts together what each value says. Values that clearly go both ways stay unclear, whatever
-/// comes after them.
+/// Puts together what each value says: one clear value tells how the unclear ones are written, and
+/// values that clearly go both ways stay unclear.
 fn together<T: Copy + PartialEq>(guesses: impl Iterator<Item = Guess<T>>) -> Guess<T> {
-    let mut told = Guess::Unneeded;
-    let mut known = None;
+    let (mut known, mut unclear) = (None, false);
     for guess in guesses {
-        if let Guess::Known(way) = guess {
-            if known.is_some_and(|known| known != way) {
-                return Guess::Unclear;
-            }
-            known = Some(way);
+        match guess {
+            Guess::Unneeded => {}
+            Guess::Unclear => unclear = true,
+            Guess::Known(way) if known.is_some_and(|known| known != way) => return Guess::Unclear,
+            Guess::Known(way) => known = Some(way),
         }
-        told = told.and(guess);
     }
-    told
+    match known {
+        Some(known) => Guess::Known(known),
+        None if unclear => Guess::Unclear,
+        None => Guess::Unneeded,
+    }
 }
 
 /// The decimal mark of `cells`, each with whether its field takes whole numbers only, where

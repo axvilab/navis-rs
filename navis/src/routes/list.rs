@@ -195,9 +195,9 @@ pub(crate) async fn columns<U: PanelUser>(
         }
     };
     let name = columns::cookie_name(&slug);
-    let forget = Cookie::new(name.clone(), "").path(state.0.cookie_path());
     if form.reset.is_some() {
-        return Ok(back_in_panel(&state, &request).into_response().without_cookie(forget));
+        let back = back_in_panel(&state, &request).into_response();
+        return Ok(with_columns(back, &state, &slug, None));
     }
     let sent = columns::Sent {
         offered: form.offered,
@@ -223,13 +223,26 @@ pub(crate) async fn columns<U: PanelUser>(
         if kept.len() > columns::LONGEST {
             return Ok(back);
         }
-        return Ok(back.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()));
+        return Ok(with_columns(back, &state, &slug, Some(kept)));
     }
     let choices = Choices::parse(form.choices.as_deref());
     let response = Response::new("").with_status(StatusCode::NO_CONTENT);
-    if choices == Choices::default() {
-        return Ok(response.without_cookie(forget));
+    Ok(with_columns(response, &state, &slug, kept_columns(&choices)?))
+}
+
+/// The columns chosen for a list as they are kept; `None` for the table's own.
+pub(super) fn kept_columns(choices: &Choices) -> laravel::Result<Option<String>> {
+    if *choices == Choices::default() {
+        return Ok(None);
     }
-    let kept = serde_json::to_string(&choices)?;
-    Ok(response.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()))
+    Ok(Some(serde_json::to_string(choices)?))
+}
+
+/// `response`, after which the list at `slug` shows the columns `kept`.
+pub(super) fn with_columns(response: Response, state: &State, slug: &str, kept: Option<String>) -> Response {
+    let cookie = |value: String| Cookie::new(columns::cookie_name(slug), value).path(state.0.cookie_path());
+    match kept {
+        Some(kept) => response.with_cookie(cookie(kept).forever()),
+        None => response.without_cookie(cookie(String::new())),
+    }
 }

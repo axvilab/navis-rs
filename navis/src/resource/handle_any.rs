@@ -1491,13 +1491,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     ) -> Boxed<'a, FormCheck> {
         Box::pin(async move {
             let check = match key {
-                Some(key) => self.editable(request, key).await?.and_then(|_| R::update_check()),
+                Some(key) => self.editable(request, key).await?.and_then(|_| self.input_check(true)),
                 None => {
                     let answer = self.may_create(request).await?;
                     if !answer.allowed() {
                         return Err(refusal::error(&answer));
                     }
-                    R::check()
+                    self.input_check(false)
                 }
             };
             let Some((form, check)) = self.form.as_ref().zip(check) else {
@@ -1505,6 +1505,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             };
             Ok(form.form_check(form.withheld(request)?.names(), check, &names))
         })
+    }
+
+    fn input_check(&self, editing: bool) -> Option<form::FieldsCheck> {
+        if editing { R::update_check() } else { R::check() }
     }
 
     fn store<'a>(

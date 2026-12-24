@@ -1,13 +1,17 @@
 //! Importing records from a CSV file: the page that takes the file, and the one that says which of
 //! its columns goes to which field.
 
+use std::collections::BTreeMap;
+
 use laravel::http::{Download, UploadedFile};
 
 use super::*;
 use crate::form::FieldView;
+use crate::format::Formats;
 use crate::import::cell::{DateOrder, Decimal, Guess};
 use crate::import::file::{self, Sheet, Unreadable};
 use crate::import::{self, Waiting};
+use crate::table::export::BOM;
 
 /// How many values of a column the page shows.
 const SAMPLES: usize = 3;
@@ -19,7 +23,7 @@ pub(super) async fn importing<'a, U: PanelUser>(
     visit: &Visit<U>,
     slug: &str,
     request: &Request,
-) -> laravel::Result<(&'a dyn AnyResource, Vec<FieldView>, Vec<String>)> {
+) -> laravel::Result<(&'a Arc<dyn AnyResource>, Vec<FieldView>, Vec<String>)> {
     let resource = resource_of(state, visit, slug)?;
     let Some(import) = resource.import() else {
         return Err(laravel::abort(404));
@@ -41,23 +45,38 @@ pub(super) async fn importing<'a, U: PanelUser>(
             missing.clear();
         }
     }
-    Ok((resource.as_ref(), fields, missing))
+    Ok((resource, fields, missing))
 }
 
 /// The columns of `sheet` found for `fields`.
-async fn matched<U: PanelUser>(
+fn columns_for<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    request: &Request,
     (fields, sheet): (&[FieldView], &Sheet),
-) -> laravel::Result<std::collections::BTreeMap<String, usize>> {
-    let reader = Reader {
+) -> BTreeMap<String, usize> {
+    let english = Reader {
         lang: "en",
         ..reader(state, visit)
     };
-    let (english, _) = import::fields(resource.new_form(request, reader).await?);
-    Ok(import::match_columns(fields, &english, sheet))
+    import::match_columns(fields, &resource.field_labels(&english.names()), sheet)
+}
+
+/// A file of `records` for a spreadsheet to open.
+pub(super) fn csv_file(name: String, separator: char, records: &[Vec<String>]) -> laravel::Result<Response> {
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(u8::try_from(separator).unwrap_or(b','))
+        .terminator(csv::Terminator::CRLF)
+        .from_writer(BOM.as_bytes().to_vec());
+    for record in records {
+        writer.write_record(record)?;
+    }
+    let bytes = writer
+        .into_inner()
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    Ok(Download::new(name, bytes)
+        .content_type("text/csv; charset=utf-8")
+        .into_response())
 }
 
 /// The data of a page of the import, under the resource's list.
@@ -94,7 +113,7 @@ pub(crate) async fn import_file<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let (resource, _, missing) = importing(&state, &visit, &slug, &request).await?;
-    Ok(file_page(&state, &visit, resource, &missing, None))
+    Ok(file_page(&state, &visit, resource.as_ref(), &missing, None))
 }
 
 fn file_page<U: PanelUser>(
@@ -105,7 +124,7 @@ fn file_page<U: PanelUser>(
     problem: Option<String>,
 ) -> Response {
     let mut data = page_of(state, visit, resource);
-    let rows = crate::format::Formats::new(&visit.lang).number(file::MOST_ROWS as f64, 0);
+    let rows = Formats::new(&visit.lang).count(file::MOST_ROWS);
     let megabytes = file::MOST_MEGABYTES.to_string();
     let limits = [("rows", rows), ("megabytes", megabytes)];
     data["limits"] = Value::from(
@@ -137,16 +156,8 @@ pub(crate) async fn import_example<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let (_, fields, _) = importing(&state, &visit, &slug, &request).await?;
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer("\u{feff}".as_bytes().to_vec());
-    writer.write_record(fields.iter().map(|field| field.label.as_str()))?;
-    let bytes = writer
-        .into_inner()
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    Ok(Download::new(format!("{slug}.csv"), bytes)
-        .content_type("text/csv; charset=utf-8")
-        .into_response())
+    let headings = fields.into_iter().map(|field| field.label).collect();
+    csv_file(format!("{slug}.csv"), ',', &[headings])
 }
 
 #[laravel::input]
@@ -168,7 +179,7 @@ pub(crate) async fn import_upload<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let (resource, fields, missing) = importing(&state, &visit, &slug, &request).await?;
-    let again = |problem: String| Ok(file_page(&state, &visit, resource, &missing, Some(problem)));
+    let again = |problem: String| Ok(file_page(&state, &visit, resource.as_ref(), &missing, Some(problem)));
     let sent: FileSent = request.validate().await?;
     let Some(sent) = sent.file.filter(|file| file.size() > 0) else {
         return again(state.0.i18n.get(&visit.lang, "Choose a file.", &[]));
@@ -183,7 +194,7 @@ pub(crate) async fn import_upload<U: PanelUser>(
         Ok(read) => read,
         Err(why) => return again(said(&state, &visit.lang, &why)),
     };
-    let columns = matched(&state, &visit, resource, &request, (&fields, &sheet)).await?;
+    let columns = columns_for(&state, &visit, resource.as_ref(), (&fields, &sheet));
     let waiting = Waiting {
         user: key_of(visit.user.as_ref())?,
         resource: slug.clone(),
@@ -201,7 +212,7 @@ pub(crate) async fn import_upload<U: PanelUser>(
 /// Why a file can't be read, in the user's language.
 fn said(state: &State, lang: &str, why: &Unreadable) -> String {
     let text = |key: &str, values: &[(&str, String)]| state.0.i18n.get(lang, key, values);
-    let number = |count: usize| crate::format::Formats::new(lang).number(count as f64, 0);
+    let number = |count: usize| Formats::new(lang).count(count);
     match why {
         Unreadable::NotCsv => text(
             "This isn't a CSV file. In a spreadsheet, choose “Save as”, then CSV.",
@@ -231,14 +242,14 @@ pub(crate) async fn import_columns<U: PanelUser>(
     let Some((waiting, bytes)) = import::find(&id, &key_of(visit.user.as_ref())?, &slug).await? else {
         return Err(laravel::abort(404));
     };
-    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+    if let Some(elsewhere) = to_writing(&state, (&slug, &id)).await? {
         return Ok(elsewhere);
     }
-    let sheet = file::decode(&bytes, &waiting.encoding).and_then(|text| file::read(&text, waiting.separator));
+    let sheet = waiting.sheet(&bytes);
     Ok(columns_page(
         &state,
         &visit,
-        resource,
+        resource.as_ref(),
         (&id, &waiting),
         &fields,
         sheet,
@@ -258,7 +269,7 @@ pub(crate) struct ColumnsSent {
     decimal: Option<String>,
     dates: Option<String>,
     #[serde(default)]
-    columns: std::collections::BTreeMap<String, Option<usize>>,
+    columns: BTreeMap<String, Option<usize>>,
     /// The button that goes on, and not a change of a choice.
     #[serde(default, rename = "_next")]
     next: Option<String>,
@@ -280,7 +291,7 @@ pub(crate) async fn import_choose<U: PanelUser>(
     let Some((mut waiting, bytes)) = import::find(&id, &key_of(visit.user.as_ref())?, &slug).await? else {
         return Err(laravel::abort(404));
     };
-    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+    if let Some(elsewhere) = to_writing(&state, (&slug, &id)).await? {
         return Ok(elsewhere);
     }
     let sent: ColumnsSent = request.validate().await?;
@@ -293,7 +304,7 @@ pub(crate) async fn import_choose<U: PanelUser>(
     let read_anew = (&encoding, separator) != (&waiting.encoding, waiting.separator);
     waiting.encoding = encoding;
     waiting.separator = separator;
-    let sheet = file::decode(&bytes, &waiting.encoding).and_then(|text| file::read(&text, waiting.separator));
+    let sheet = waiting.sheet(&bytes);
     if let Ok(sheet) = &sheet {
         // Only what differs from what the values told is a choice: other columns may tell another.
         let told = waiting.guess(&fields, sheet);
@@ -301,7 +312,7 @@ pub(crate) async fn import_choose<U: PanelUser>(
         waiting.dates = chosen(sent.dates.as_deref(), told.1).filter(|_| !read_anew);
         // Read another way the file has other columns, so they are matched again.
         waiting.columns = if read_anew {
-            matched(&state, &visit, resource, &request, (&fields, sheet)).await?
+            columns_for(&state, &visit, resource.as_ref(), (&fields, sheet))
         } else {
             let known = |name: &String| fields.iter().any(|field| field.name == name);
             let chosen = sent.columns.into_iter().filter(|(name, _)| known(name));
@@ -312,13 +323,17 @@ pub(crate) async fn import_choose<U: PanelUser>(
     }
     import::save(&id, &waiting).await?;
     let next = sent.next.is_some();
-    if next && sheet.as_ref().is_ok_and(|sheet| complete(&waiting, &fields, sheet)) {
+    if next
+        && sheet
+            .as_ref()
+            .is_ok_and(|sheet| complete(&waiting, &fields, waiting.guess(&fields, sheet)))
+    {
         return Ok(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}/check"))).into_response());
     }
     Ok(columns_page(
         &state,
         &visit,
-        resource,
+        resource.as_ref(),
         (&id, &waiting),
         &fields,
         sheet,
@@ -334,7 +349,7 @@ fn chosen<T: serde::de::DeserializeOwned + PartialEq + Copy>(value: Option<&str>
 
 /// The select of how the file writes something: what its values told or the user chose; nothing
 /// when no value can be read two ways.
-fn written<T: serde::Serialize + Copy>(
+fn way_select<T: serde::Serialize + Copy>(
     told: Guess<T>,
     chosen: Option<T>,
     options: &[(T, String)],
@@ -354,8 +369,11 @@ fn written<T: serde::Serialize + Copy>(
 
 /// Whether nothing is left to choose: each required field has its column, and it is known how the
 /// file writes its numbers and dates.
-pub(super) fn complete(waiting: &Waiting, fields: &[FieldView], sheet: &Sheet) -> bool {
-    let (decimal, dates) = waiting.guess(fields, sheet);
+pub(super) fn complete(
+    waiting: &Waiting,
+    fields: &[FieldView],
+    (decimal, dates): (Guess<Decimal>, Guess<DateOrder>),
+) -> bool {
     fields
         .iter()
         .all(|field| !field.required || waiting.columns.contains_key(field.name))
@@ -410,13 +428,11 @@ fn columns_page<U: PanelUser>(
     let options: Vec<Value> = (0..sheet.headings.len())
         .map(|at| serde_json::json!({ "value": at.to_string(), "label": heading(at) }))
         .collect();
-    let mut wrong = false;
     data["fields"] = fields
         .iter()
         .map(|field| {
             let at = waiting.columns.get(field.name).copied();
             let missing = asked && field.required && at.is_none();
-            wrong |= missing;
             serde_json::json!({
                 "name": field.name,
                 "label": field.label,
@@ -434,18 +450,18 @@ fn columns_page<U: PanelUser>(
         (DateOrder::Day, text("Day, month, year")),
         (DateOrder::Month, text("Month, day, year")),
     ];
-    data["decimal"] = written(decimal, waiting.decimal, &decimal_options, asked);
-    data["dates"] = written(dates, waiting.dates, &date_options, asked);
-    wrong |= data["decimal"]["missing"] == true || data["dates"]["missing"] == true;
+    data["decimal"] = way_select(decimal, waiting.decimal, &decimal_options, asked);
+    data["dates"] = way_select(dates, waiting.dates, &date_options, asked);
     let unused: Vec<String> = (0..sheet.headings.len())
         .filter(|at| !waiting.columns.values().any(|taken| taken == at))
         .map(heading)
         .collect();
     data["unused"] = Value::from(unused.join(", "));
-    let count = crate::format::Formats::new(&visit.lang).number(sheet.rows.len() as f64, 0);
+    let count = Formats::new(&visit.lang).count(sheet.rows.len());
     data["rows"] = Value::from(count);
     let response = view("navis::import.columns", data).into_response();
-    if wrong {
+    // It would have gone on, had nothing been left to choose.
+    if asked {
         return response.with_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
     response

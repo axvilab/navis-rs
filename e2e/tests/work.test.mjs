@@ -180,3 +180,14 @@ for (const [where, options] of Object.entries({ 'a wide window': {}, 'a phone': 
     assert.deepEqual(covered, [])
   })
 }
+
+it("a notice leaves the user's menu free in a panel without the bell", async ({ page, open, until }) => {
+  await open(list)
+  await page.evaluate(() => {
+    for (const bell of document.querySelectorAll('[data-bell]')) bell.remove()
+    document.dispatchEvent(new CustomEvent('navis:notify', { detail: { notifications: [{ title: 'Imported', status: 'success' }] } }))
+  })
+  await until(() => document.querySelector('.nv-notification') && !document.getAnimations().some(one => one.playState === 'running'))
+  const [notice, menu] = await page.evaluate(() => ['.nv-notification', '.nv-avatar-button'].map(one => { const { left, right } = document.querySelector(one).getBoundingClientRect(); return { left, right } }))
+  assert.ok(notice.right <= menu.left, JSON.stringify({ notice, menu }))
+})

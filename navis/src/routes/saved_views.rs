@@ -9,16 +9,8 @@ pub(super) fn has_views(state: &State, resource: &dyn AnyResource) -> bool {
     state.0.saved_views && resource.saves_views()
 }
 
-/// The columns chosen for the list, as a view keeps them.
 fn columns_now(request: &Request, slug: &str) -> Choices {
     Choices::parse(request.cookie(&columns::cookie_name(slug)).as_deref())
-}
-
-fn kept_columns(choices: &Choices) -> laravel::Result<Option<String>> {
-    if *choices == Choices::default() {
-        return Ok(None);
-    }
-    Ok(Some(serde_json::to_string(choices)?))
 }
 
 /// What the list's page draws of its views, for a list shown at the address `here`; nothing where it
@@ -30,7 +22,7 @@ pub(super) async fn views_of<U: PanelUser>(
     resource: &dyn AnyResource,
     here: &str,
 ) -> Value {
-    if !has_views(state, resource) {
+    if !has_views(state, resource) || fetches_options(request) {
         return Value::Null;
     }
     let slug = &resource.info().slug;
@@ -43,7 +35,7 @@ pub(super) async fn views_of<U: PanelUser>(
             return Value::Null;
         }
     };
-    let shown = ListState::from_query(here.split_once('?').map_or("", |(_, query)| query));
+    let shown = ListState::from_address(here);
     let open = views.iter().find(|view| Some(view.id) == shown.view);
     let url = state.0.url(&format!("/{slug}/_views"));
     let changed = |view: &SavedView| {
@@ -101,11 +93,7 @@ pub(crate) async fn open_view<U: PanelUser>(
         ..ListState::from_query(&view.state)
     };
     let response = Redirect::to(list.url(&state.0.url(&format!("/{slug}")))).into_response();
-    let name = columns::cookie_name(&slug);
-    Ok(match view.columns {
-        Some(columns) => response.with_cookie(Cookie::new(name, columns).path(state.0.cookie_path()).forever()),
-        None => response.without_cookie(Cookie::new(name, "").path(state.0.cookie_path())),
-    })
+    Ok(with_columns(response, &state, &slug, view.columns))
 }
 
 /// What the menu of the views sends.
@@ -123,10 +111,14 @@ pub(crate) struct ViewSent {
 }
 
 impl ViewSent {
+    /// The list as it was shown.
+    fn list(&self) -> ListState {
+        ListState::from_address(self.list.as_deref().unwrap_or_default())
+    }
+
     /// The list as a view keeps it; `None` for an address too long to keep.
     fn shown(&self, request: &Request, slug: &str) -> laravel::Result<Option<Shown>> {
-        let list = self.list.as_deref().unwrap_or_default();
-        let state = ListState::from_query(list.split_once('?').map_or("", |(_, query)| query)).kept();
+        let state = self.list().kept();
         let columns = kept_columns(&columns_now(request, slug))?;
         Ok((state.len() <= LONGEST_STATE).then_some(Shown { state, columns }))
     }
@@ -147,13 +139,17 @@ pub(crate) async fn save_view<U: PanelUser>(
     viewed(&state, &visit, &slug)?;
     let user = visit.user.as_ref();
     let views = saved_views::list(user, &slug).await?;
-    let named = name_of(&sent, &views, None);
-    let (name, shown) = match (named, sent.shown(&request, &slug)?) {
-        (Err(why), _) => return refused(&state, &visit, &request, &slug, &sent, why).await,
-        (_, None) => return refused(&state, &visit, &request, &slug, &sent, TOO_LONG).await,
-        _ if views.len() >= MOST => return refused(&state, &visit, &request, &slug, &sent, TOO_MANY).await,
-        (Ok(name), Some(shown)) => (name, shown),
+    let refuse = |why| refused(&state, &visit, &request, &slug, &sent, why);
+    let name = match name_of(&sent, &views, None) {
+        Ok(name) => name,
+        Err(why) => return refuse(why).await,
     };
+    let Some(shown) = sent.shown(&request, &slug)? else {
+        return refuse(TOO_LONG).await;
+    };
+    if views.len() >= MOST {
+        return refuse(TOO_MANY).await;
+    }
     let id = saved_views::save(user, &slug, &name, shown).await?;
     let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, "The view is saved", &[]));
     let url = state.0.url(&format!("/{slug}/_views/{id}"));
@@ -200,7 +196,10 @@ pub(crate) async fn change_view<U: PanelUser>(
             };
             saved_views::rename(user, &slug, id, &name).await?;
             // The list stays as it is, with changes nobody saved yet.
-            ("The view is renamed", list_of(&state, &slug, &sent))
+            (
+                "The view is renamed",
+                sent.list().url(&state.0.url(&format!("/{slug}"))),
+            )
         }
         _ => return Err(laravel::abort(422)),
     };
@@ -230,12 +229,6 @@ fn name_of(sent: &ViewSent, views: &[SavedView], own: Option<i64>) -> Result<Str
     Ok(name.to_owned())
 }
 
-/// The list as it was shown.
-fn list_of(state: &State, slug: &str, sent: &ViewSent) -> String {
-    let query = sent.list.as_deref().and_then(|list| list.split_once('?'));
-    ListState::from_query(query.map_or("", |(_, query)| query)).url(&state.0.url(&format!("/{slug}")))
-}
-
 /// Back to the list, with why nothing was saved.
 async fn refused<U: PanelUser>(
     state: &State,
@@ -246,5 +239,11 @@ async fn refused<U: PanelUser>(
     why: &str,
 ) -> laravel::Result<Response> {
     let notice = Notice::new(Color::Warning, state.0.i18n.get(&visit.lang, why, &[]));
-    back_with(&state.0, request, vec![notice], list_of(state, slug, sent)).await
+    back_with(
+        &state.0,
+        request,
+        vec![notice],
+        sent.list().url(&state.0.url(&format!("/{slug}"))),
+    )
+    .await
 }

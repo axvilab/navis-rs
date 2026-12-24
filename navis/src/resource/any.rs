@@ -651,6 +651,9 @@ pub(crate) trait AnyResource: Send + Sync {
         names: crate::i18n::Names<'a>,
     ) -> Boxed<'a, FormCheck>;
 
+    /// What its form is checked by: for a record there is when `editing`, else for a new one.
+    fn input_check(&self, editing: bool) -> Option<form::FieldsCheck>;
+
     /// Creates a record from the request's input when the user may.
     ///
     /// `picking` is the picker of another form the record is created for: the record saved comes
