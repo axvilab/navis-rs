@@ -2,6 +2,7 @@
 //! the browser. A new part gets its resource here and its test in `e2e/tests`.
 
 pub mod app;
+pub mod cargo;
 pub mod fields;
 pub mod rows;
 pub mod seeders;

@@ -40,7 +40,7 @@ impl Resource for Harbors {
     }
 
     fn relations(relations: Relations<Harbor>) -> Relations<Harbor> {
-        relations.list(Harbor::tasks)
+        relations.list(Harbor::tasks).attachable()
     }
 }
 

@@ -52,7 +52,7 @@ export function it(name, options, body = options) {
     const expected = text => options.allow?.test(text)
     page.on('pageerror', error => wrong.push(`script: ${error.message}`))
     page.on('response', answer => {
-      const text = `${answer.status()} ${answer.url().replace(address, '')}`
+      const text = `${answer.status()} ${new URL(answer.url()).pathname}`
       if (answer.status() >= 400 && !expected(text)) wrong.push(text)
     })
     page.on('console', said => {
@@ -78,8 +78,8 @@ export function it(name, options, body = options) {
 }
 
 function helpers(page) {
-  const open = async path => {
-    await page.goto(address + path, { waitUntil: 'load' })
+  const open = async (path, at = address) => {
+    await page.goto(at + path, { waitUntil: 'load' })
   }
   // A real click of the mouse at the middle of what `selector` shows, so it misses what is covered.
   const click = async selector => {

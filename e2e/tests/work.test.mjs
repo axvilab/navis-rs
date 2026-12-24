@@ -123,7 +123,7 @@ it("a harbor's tasks are searched and added under its form", async ({ page, open
   await open('/admin/harbors/1/edit')
   await type('.nv-related-area input[type=search], .nv-related-area .nv-search-form input:not([type=hidden])', 'Scrub')
   await until(() => document.querySelectorAll('.nv-related-area tbody tr:has([data-select-row])').length === 1)
-  await click('.nv-related-actions .nv-btn')
+  await click('.nv-related-area a.nv-btn[href*="/tasks/create"]')
   await page.waitForSelector('dialog[open] [name=title]', { visible: true })
   await type('dialog[open] [name=title]', 'Scrub again')
   await click('dialog[open] .nv-btn[type=submit]')

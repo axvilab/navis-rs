@@ -3,7 +3,8 @@ import { it } from './browser.mjs'
 
 const pages = ['/admin', '/admin/entries', '/admin/entries/create', '/admin/entries/1/edit', '/admin/entries/import', '/admin/samples', '/admin/samples/create', '/admin/harbors', '/admin/harbors/1/edit',
   '/admin/tasks', '/admin/stepped-entries/create', '/admin/tabbed-entries/create', '/admin/_notices',
-  '/admin/trips', '/admin/trips/create', '/admin/tabbed-entries']
+  '/admin/trips', '/admin/trips/create', '/admin/tabbed-entries',
+  '/admin/towns', '/admin/parcels/create']
 
 for (const [name, options] of Object.entries({
   'a wide window': {},
@@ -89,4 +90,25 @@ it('the menu slides in on a phone and goes with Escape', { width: 390, height: 7
   await until(() => document.documentElement.hasAttribute('data-sidebar-open') && !document.querySelector('#nv-sidebar').inert)
   await page.keyboard.press('Escape')
   await until(() => document.querySelector('#nv-sidebar').inert)
+})
+
+const top = process.env.E2E_TOP_URL
+
+it('the menu on top leads to the pages, and none is wider than the window', async ({ page, open, click, until }) => {
+  await open('/admin', top)
+  assert.equal(await page.$eval('html', html => html.dataset.density), 'compact')
+  await click('.nv-top-nav a[href$="/admin/harbors"]')
+  await until(() => location.pathname === '/admin/harbors' && document.querySelector('.nv-top-nav [aria-current=page]')?.innerText.includes('Harbors'))
+  for (const path of ['/admin/entries', '/admin/tasks', '/admin/trips/create', '/admin/samples/create']) {
+    await open(path, top)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path)
+  }
+})
+
+it('the menu on top is a drawer on a phone', { width: 390, height: 760 }, async ({ page, open, click, until }) => {
+  await open('/admin', top)
+  await click('.nv-topbar [data-sidebar-toggle]')
+  await until(() => !document.querySelector('#nv-sidebar').inert)
+  await click('#nv-sidebar a[href$="/admin/tasks"]')
+  await until(() => location.pathname === '/admin/tasks')
 })

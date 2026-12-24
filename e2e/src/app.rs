@@ -1,7 +1,7 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
-use navis::{Language, Panel};
+use navis::{Density, Language, Navigation, Panel};
 
 use crate::user::User;
 
@@ -14,12 +14,16 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(
-                Panel::<User>::new()
-                    .brand("Navis e2e")
-                    .languages([Language::En, Language::Uk])
-                    .without_login_limit()
-                    .bell(),
-            );
+            let panel = Panel::<User>::new()
+                .brand("Navis e2e")
+                .languages([Language::En, Language::Uk])
+                .without_login_limit()
+                .bell();
+            // The same panel laid out the other way, on an address of its own.
+            providers.add(if std::env::var("E2E_LAYOUT").is_ok_and(|layout| layout == "top") {
+                panel.navigation(Navigation::Top).density(Density::Compact)
+            } else {
+                panel
+            });
         }))
 }
