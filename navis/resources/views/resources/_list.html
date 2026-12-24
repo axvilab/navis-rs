@@ -32,7 +32,7 @@
     {#- What is done with the list, and in its place, while rows are selected, what is done with them:
         the rows stay where they are. -#}
     <div class="nv-table-top">
-    {% if table.searchable or table.manager or table.filters or table.grouping or table.export_url or import_url | default(none) or related_tools %}
+    {% if table.searchable or table.manager or table.filters or table.grouping or table.export_url or import_url | default(none) or views | default(none) or related_tools %}
     <div class="nv-table-header">
       {#- What narrows the list, from where its rows start: the search, the filters set and the
           menu of all of them. -#}
@@ -54,6 +54,7 @@
         </div>
         {%- endif %}
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
+        {%- if views | default(none) %}{% include "navis::partials.views-menu" %}{% endif %}
       </div>
       {#- What is done with the list as it stands. The buttons keep together. -#}
       <div class="nv-table-header-end">

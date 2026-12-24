@@ -169,7 +169,7 @@ for (const [where, options] of Object.entries({ 'a wide window': {}, 'a phone': 
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('navis:notify', {
       detail: { notifications: [{ title: 'Imported', status: 'success', body: '9,988 saved, 12 rows need a fix. The file with them waits for you until tomorrow.' }] },
     })))
-    await until(() => document.querySelector('.nv-notification') && !document.getAnimations().length)
+    await until(() => document.querySelector('.nv-notification') && !document.getAnimations().some(one => one.playState === 'running'))
     const { box, covered } = await page.evaluate(() => {
       const box = document.querySelector('.nv-notification').getBoundingClientRect()
       const over = other => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top

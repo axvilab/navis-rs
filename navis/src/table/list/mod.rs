@@ -80,7 +80,10 @@ pub(crate) fn page_sizes<M: TableRow>(table: &TableSpec<M>, panel: &crate::panel
 const SEARCH_LIMIT: usize = 200;
 
 /// The address's parameters that are the table's whatever it filters by.
-const OWN: [&str; 6] = ["search", "sort", "page", "per_page", "tab", "group"];
+const OWN: [&str; 7] = ["search", "sort", "page", "per_page", "tab", "group", VIEW];
+
+/// The parameter that says which of the user's views is open.
+pub(crate) const VIEW: &str = "view";
 
 /// A table's query string, as it arrives. Everything is text so a broken value is ignored instead
 /// of failing the page.
@@ -110,6 +113,8 @@ pub(crate) struct ListState {
     /// The filters set, by name, as the address writes them: what it gave until the table has
     /// read them, then only what the table understood.
     pub filters: Vec<(String, String)>,
+    /// The view the list was opened with, which it may differ from by now.
+    pub view: Option<i64>,
     /// Its address is written with a parameter of the table, `?page=1` for the plain one: the
     /// address alone says something else, such as the filters the list opens with.
     pub written_out: bool,
@@ -146,6 +151,9 @@ impl ListState {
             tab: params.tab.clone().filter(|tab| !tab.is_empty()),
             group: params.group.clone().filter(|group| !group.is_empty()),
             filters: filter::raw(query),
+            view: form_urlencoded::parse(query.unwrap_or("").as_bytes())
+                .find(|(name, _)| name == VIEW)
+                .and_then(|(_, id)| id.parse().ok()),
             // Also one with nothing in it, as a search box that was cleared sends.
             written_out: form_urlencoded::parse(query.unwrap_or("").as_bytes())
                 .any(|(name, _)| OWN.contains(&name.as_ref())),
@@ -185,9 +193,23 @@ impl ListState {
         query.join("&")
     }
 
+    /// What a view keeps of it: neither the page nor the view itself.
+    pub(crate) fn kept(&self) -> String {
+        let kept = Self {
+            page: 1,
+            view: None,
+            written_out: false,
+            ..self.clone()
+        };
+        kept.query()
+    }
+
     /// The parameters it is written with, all but the page.
     fn parts(&self) -> Vec<(&str, String)> {
         let mut pairs: Vec<(&str, String)> = Vec::new();
+        if let Some(view) = self.view {
+            pairs.push((VIEW, view.to_string()));
+        }
         if let Some(tab) = &self.tab {
             pairs.push(("tab", tab.clone()));
         }

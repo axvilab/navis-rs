@@ -147,6 +147,8 @@ pub(crate) struct Settings {
     pub chip_values: usize,
     /// The top bar has the bell with the notices kept for the user.
     pub bell: bool,
+    /// Users save views of the lists.
+    pub saved_views: bool,
     /// The day the calendar's weeks start on, whatever the language says.
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
@@ -259,6 +261,7 @@ pub struct Panel<U> {
     debounce: Duration,
     chip_values: usize,
     bell: bool,
+    saved_views: bool,
     first_day: Option<Weekday>,
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
@@ -381,6 +384,7 @@ impl<U: PanelUser> Panel<U> {
             debounce: Duration::from_millis(500),
             chip_values: 2,
             bell: false,
+            saved_views: false,
             first_day: None,
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
@@ -534,6 +538,22 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub const fn bell(mut self) -> Self {
         self.bell = true;
+        self
+    }
+
+    /// Users save views of the lists: a list with its tab, search, filters, order, groups, page size
+    /// and columns under a name of theirs, opened again with one click. Each sees their own.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().saved_views()
+    /// ```
+    ///
+    /// The views are in a table made by a migration that holds
+    /// [`navis::views_table!();`](crate::views_table).
+    /// [`Table::without_saved_views`](crate::Table::without_saved_views) leaves out one list.
+    #[must_use]
+    pub const fn saved_views(mut self) -> Self {
+        self.saved_views = true;
         self
     }
 
@@ -1209,6 +1229,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             debounce: self.debounce,
             chip_values: self.chip_values,
             bell: self.bell,
+            saved_views: self.saved_views,
             first_day: self.first_day,
             form_columns: self.form_columns,
             related_layout: self.related_layout,
@@ -1348,6 +1369,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
         let (profile, search) = (settings.profile.is_some(), settings.search.is_some());
         let bell = settings.bell;
+        let saved_views = settings.saved_views;
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         let (pages, page_policy) = (settings.clone(), policy.clone());
         app.errors().respond(move |response, error, request| {
@@ -1469,6 +1491,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             route.post("/fields/{field}/{action}", routes::new_field_action::<U>);
                             route.post("/{key}/fields/{field}/{action}", routes::record_field_action::<U>);
                             route.get("/create", routes::create::<U>);
+                            if saved_views {
+                                route.post("/_views", routes::save_view::<U>);
+                                route.get("/_views/{id}", routes::open_view::<U>);
+                                route.post("/_views/{id}", routes::change_view::<U>);
+                            }
                             route.get("/_import", routes::import_file::<U>);
                             route
                                 .post("/_import", routes::import_upload::<U>)

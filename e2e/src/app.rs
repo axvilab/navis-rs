@@ -18,7 +18,8 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                 .brand("Navis e2e")
                 .languages([Language::En, Language::Uk])
                 .without_login_limit()
-                .bell();
+                .bell()
+                .saved_views();
             // The same panel laid out the other way, on an address of its own.
             providers.add(if std::env::var("E2E_LAYOUT").is_ok_and(|layout| layout == "top") {
                 panel.navigation(Navigation::Top).density(Density::Compact)

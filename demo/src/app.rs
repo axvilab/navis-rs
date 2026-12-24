@@ -40,6 +40,7 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     .timezone(kyiv)
                     .remember_lists(true)
                     .bell()
+                    .saved_views()
                     .navigation(navigation())
                     .menu([MenuItem::link("Storefront", "/")
                         .icon(Icon::ShoppingCart)

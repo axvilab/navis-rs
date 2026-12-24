@@ -197,6 +197,7 @@ impl<'a, M: TableRow> Shape<'a, M> {
             tab: state.tab.clone().filter(|slug| self.table.tab(slug).is_some()),
             group: self.group(state).map(|group| group.name.to_owned()),
             filters: self.understood(state),
+            view: self.view(state, cx),
             written_out: true,
         }
     }
@@ -209,6 +210,11 @@ impl<'a, M: TableRow> Shape<'a, M> {
         }
         let left = self.fitting(state, cx);
         (left != self.fitting(&self.opening(cx), cx)).then(|| left.query())
+    }
+
+    /// The view `state` was opened with, where the list has views.
+    fn view(&self, state: &ListState, cx: &ViewContext<'_>) -> Option<i64> {
+        state.view.filter(|_| self.table.saved_views && cx.panel.saved_views)
     }
 
     /// The filters `state` sets, by name, each written as the table understood it.
@@ -238,6 +244,7 @@ impl<'a, M: TableRow> Shape<'a, M> {
             tab: named.or(opening.tab),
             group: self.group(state).map(|group| group.name.to_owned()),
             filters: self.understood(state),
+            view: self.view(state, cx),
             written_out,
             ..state.clone()
         }

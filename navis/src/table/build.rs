@@ -54,6 +54,7 @@ impl<M: TableRow> TableSpec<M> {
             default_sort: None,
             counted: true,
             remember: None,
+            saved_views: true,
             groups: Vec::new(),
             row_groups: Vec::new(),
             row_order: None,
@@ -157,6 +158,7 @@ impl<M: TableRow> TableSpec<M> {
         self.import = None;
         self.counted = false;
         self.remember = Some(false);
+        self.saved_views = false;
         self.default_sort = sort.or(self.default_sort);
         if per_page.is_some() {
             self.per_page = per_page;

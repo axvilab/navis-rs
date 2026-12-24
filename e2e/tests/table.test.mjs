@@ -165,7 +165,7 @@ it('columns are put in another order from the keyboard and with the mouse', asyn
   assert.deepEqual(await order(), ['kind', 'number', 'is_paid'])
 
   await click(columns)
-  await until(() => !document.getAnimations().length)
+  await until(() => !document.getAnimations().some(one => one.playState === 'running'))
   const middle = name => page.$eval(`[data-manager-item]:has([value="c:${name}"]) .nv-columns-drag`, grip => {
     const box = grip.getBoundingClientRect()
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }

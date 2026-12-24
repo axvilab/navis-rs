@@ -318,6 +318,12 @@ impl<M: TableOf, C: Cursor> Table<M, C> {
         self.setting(|table| table.remember = Some(on))
     }
 
+    /// No views to save of this list, in a panel with [`saved_views`](crate::Panel::saved_views).
+    #[must_use]
+    pub fn without_saved_views(self) -> Table<M, C::Settled> {
+        self.setting(|table| table.saved_views = false)
+    }
+
     /// Doesn't count the rows: the table shows "previous" and "next" without page numbers or a
     /// total, which saves a query that is slow on very large tables.
     #[must_use]

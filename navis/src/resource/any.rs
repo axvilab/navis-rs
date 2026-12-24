@@ -33,6 +33,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// list can.
     fn remembers(&self, panel: Option<bool>) -> bool;
 
+    /// Whether users save views of its list, in a panel that has them.
+    fn saves_views(&self) -> bool;
+
     /// The address of its list in the state `left`, which its user left it at, as far as the table
     /// still has it for them; `None` when nothing of it is left, or `asked`, the state the address
     /// asks for, says anything of the table.
