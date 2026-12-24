@@ -46,6 +46,10 @@ NAVIS_TEST_POSTGRES_URL=postgres://postgres:secret@127.0.0.1:55432/postgres \
 NAVIS_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:53306/navis \
   cargo test -p navis --features mysql
 
+# in Chrome, against the small panel in `e2e/src`; a word of a test's name runs only that test
+npm install --prefix e2e --no-package-lock
+cargo build -p e2e && node e2e/run.mjs
+
 cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
 cargo fmt --all --check
 
@@ -78,6 +82,7 @@ Then update the version in `navis/THIRD-PARTY-LICENSES`.
 
 1. Tests pass on SQLite; on PostgreSQL and MySQL when the change touches queries.
 2. clippy and fmt are clean.
+   What lives in the browser has its test in `e2e/tests`, and its resource in `e2e/src`.
 3. A change that shows on screen is checked in the demo in a browser, light and dark theme, with
    the CSP on, and nothing overflows at the compact density or on a narrow window.
 4. The pull request says what changed, how it was checked, and what was noticed but left alone.

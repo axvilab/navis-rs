@@ -3,3 +3,5 @@
 demo/storage/
 demo/.env
 spike/Cargo.lock
+e2e/node_modules/
+e2e/shots/
