@@ -214,6 +214,8 @@ pub(crate) struct Empty {
     pub searching: bool,
     /// The buttons that clear what found nothing: the search, the filters, or each of them.
     pub clears: Vec<Clear>,
+    /// There are no rows at all, so the first one may be offered.
+    pub first: bool,
 }
 
 /// A button that clears the search or the filters.
@@ -570,32 +572,46 @@ pub(crate) fn view<M: TableRow + std::fmt::Debug>(
                 description: text("Try other words or values, or clear the search or the filters."),
                 searching: true,
                 clears: vec![clear_search(), clear_filters()],
+                first: false,
             },
             (true, false) => Empty {
                 heading: cx.i18n.get(cx.lang, "Nothing matches “:search”", &search),
                 description: text("Try other words, or clear the search."),
                 searching: true,
                 clears: vec![clear_search()],
+                first: false,
             },
             (false, true) => Empty {
                 heading: text("Nothing matches these filters"),
                 description: text("Try other values, or clear the filters."),
                 searching: true,
                 clears: vec![clear_filters()],
+                first: false,
             },
             (false, false) if let Some(tab) = state.tab.as_deref().and_then(|slug| shape.table.tab(slug)) => Empty {
                 heading: cx.i18n.get(cx.lang, "Nothing in “:tab”", &[("tab", text(&tab.label))]),
                 description: text("Records show here once they fit this tab."),
                 searching: false,
                 clears: Vec::new(),
+                first: false,
             },
             (false, false) => {
-                let model = cx.plural.to_lowercase();
+                let (heading, description) = match &shape.table.empty_state {
+                    Some((heading, description)) => (text(heading), text(description)),
+                    None => {
+                        let model = [("model", cx.plural.to_lowercase())];
+                        (
+                            cx.i18n.get(cx.lang, "No :model yet", &model),
+                            text("Records appear here as soon as they are created."),
+                        )
+                    }
+                };
                 Empty {
-                    heading: cx.i18n.get(cx.lang, "No :model yet", &[("model", model)]),
-                    description: text("Records appear here as soon as they are created."),
+                    heading,
+                    description,
                     searching: false,
                     clears: Vec::new(),
+                    first: true,
                 }
             }
         }

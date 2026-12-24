@@ -462,6 +462,8 @@ pub(crate) struct TableSpec<M: TableRow> {
     pub(crate) remember: Option<bool>,
     /// Whether users save views of the list, in a panel that has them.
     pub(crate) saved_views: bool,
+    /// What the table says when it has no rows at all: a heading and what to do about it.
+    pub(crate) empty_state: Option<(String, String)>,
     /// The headings over groups of columns, as given.
     pub(crate) groups: Vec<String>,
     /// What users may group the rows by.

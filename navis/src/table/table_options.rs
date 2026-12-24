@@ -324,6 +324,18 @@ impl<M: TableOf, C: Cursor> Table<M, C> {
         self.setting(|table| table.saved_views = false)
     }
 
+    /// What the table says while it has no rows at all: a heading, and what to do about it. Both are
+    /// translated. Under them a resource's list offers its "New" and "Import" buttons to whoever may
+    /// use them.
+    ///
+    /// ```ignore
+    /// table.empty_state("Your catalogue is empty", "Add the first product or import a price list.")
+    /// ```
+    #[must_use]
+    pub fn empty_state(self, heading: impl Into<String>, description: impl Into<String>) -> Table<M, C::Settled> {
+        self.setting(|table| table.empty_state = Some((heading.into(), description.into())))
+    }
+
     /// Doesn't count the rows: the table shows "previous" and "next" without page numbers or a
     /// total, which saves a query that is slow on very large tables.
     #[must_use]

@@ -90,6 +90,11 @@ pub(crate) async fn list<U: PanelUser>(
     {
         data["import_url"] = Value::from(format!("{}/_import", data["list_url"].as_str().unwrap_or_default()));
     }
+    if data["table"]["empty"]["first"] == true {
+        // Under the words of an empty list, what the page's header and toolbar offer.
+        data["table"]["empty"]["create"] = data["header_action"].clone();
+        data["table"]["empty"]["import"] = data["import_url"].clone();
+    }
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();

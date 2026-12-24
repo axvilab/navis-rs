@@ -8,6 +8,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Added
 
+- `Table::empty_state("Your catalogue is empty", "Add the first product or import a price list.")`: what a list says
+  while it has no records. An empty list now offers its "New" and "Import" buttons right there.
 - Two people who edit one record keep what each of them changed. A field both changed is asked about, with what the
   other wrote, and saving again keeps one's own. The last one to save replaced everything before.
 
