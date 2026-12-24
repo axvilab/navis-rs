@@ -5,16 +5,20 @@ use std::collections::BTreeMap;
 use laravel::Enum;
 use laravel::db::Json;
 use laravel::http::UploadedFile;
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
-use navis::{Currency, FileKind, Form, Icon, Resource, Table};
+use navis::{Currency, FileKind, Form, Icon, Relations, Resource, Table};
 use serde::{Deserialize, Serialize};
+
+use crate::work::Task;
 
 #[model]
 pub struct Harbor {
     pub id: i64,
     pub name: String,
+    #[has_many]
+    pub tasks: HasMany<Task>,
 }
 
 #[laravel::input(fills = Harbor)]
@@ -26,13 +30,17 @@ pub struct StoreHarbor {
 
 pub struct Harbors;
 
-#[navis::resource(input = StoreHarbor)]
+#[navis::resource(input = StoreHarbor, relations(tasks))]
 impl Resource for Harbors {
     type Model = Harbor;
     const ICON: Icon = Icon::Ship;
 
     fn table(table: Table<Harbor>) -> Table<Harbor> {
         table.column(Harbor::name).searchable()
+    }
+
+    fn relations(relations: Relations<Harbor>) -> Relations<Harbor> {
+        relations.list(Harbor::tasks)
     }
 }
 

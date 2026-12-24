@@ -5,8 +5,9 @@ use laravel::time::civil::date;
 use crate::fields::{Harbor, Kind};
 use crate::rows::Entry;
 use crate::user::User;
+use crate::work::Task;
 
-/// One account, three harbours, and 45 entries: 15 of each kind, every fifth not sent.
+/// One account, three harbours, and ten tasks, and 45 entries: 15 of each kind, every fifth not sent.
 #[seeder(default)]
 pub async fn everything() -> laravel::Result<()> {
     create!(User {
@@ -17,6 +18,18 @@ pub async fn everything() -> laravel::Result<()> {
     .await?;
     for name in ["Gdansk", "Odesa", "Rotterdam"] {
         create!(Harbor { name }).await?;
+    }
+    // One set of tasks for each test that changes them.
+    for (at, title) in (1..).zip([
+        "Paint", "Weld", "Sweep", "Load", "Moor", "Splice", "Oil", "Scrub", "Sew", "Tar",
+    ]) {
+        create!(Task {
+            title,
+            is_done: false,
+            position: Some(at),
+            harbor_id: 1
+        })
+        .await?;
     }
     let kinds = [Kind::Rope, Kind::Anchor, Kind::Compass];
     for (at, kind) in (1..=45_i32).zip(kinds.into_iter().cycle()) {

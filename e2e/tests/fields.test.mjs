@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { it } from './browser.mjs'
 
 const create = '/admin/samples/create'
@@ -108,4 +111,31 @@ it('a record is made, changed and deleted without the script', { script: false }
   await send(save)
   await open('/admin/harbors?search=Plain')
   assert.equal((await page.$$('tbody [data-select-row]')).length, 1)
+})
+
+it('a photo is chosen, taken back, chosen again and kept', async on => {
+  const { page, open, click, until } = on
+  await open(create)
+  await required(on, 'With a photo')
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const file = join(mkdtempSync(join(tmpdir(), 'navis-photo-')), 'dot.png')
+  writeFileSync(file, picture)
+  const field = await page.$('input[name=photo]')
+  await field.uploadFile(file)
+  await until(() => document.querySelector('[data-upload-chosen]:not([hidden])')?.innerText.includes('dot.png'))
+  await click('[data-upload-clear]')
+  await until(() => document.querySelector('input[name=photo]').files.length === 0)
+  await field.uploadFile(file)
+  await saved(on, 'With a photo')
+  const loaded = await page.$eval('[data-upload-current] img', async image => { await image.decode(); return image.naturalWidth })
+  assert.equal(loaded, 1)
+})
+
+it('a moment is chosen with its time', async ({ page, open, click, until, value }) => {
+  await open(create)
+  await click('.nv-control:has([name=checked_at]) [data-calendar-open]')
+  await click('[data-vc-date$="-10"] [data-vc-date-btn]')
+  await until(() => /-10T\d\d:\d\d/.test(document.querySelector('[name=checked_at]').value))
+  await page.keyboard.press('Escape')
+  assert.match(await value('[name=checked_at]'), /^\d{4}-\d\d-10T/)
 })
