@@ -47,7 +47,7 @@ it('a list is saved as a view, opened again with one click, changed and deleted'
   await click('.nv-views-form [value=delete]')
   await page.waitForSelector('#nv-confirm[open]')
   await click('#nv-confirm .nv-modal-footer .nv-btn:not([data-variant=outlined])')
-  await until(...shows('Views'))
+  await until(...shows('Saved views'))
 })
 
 it('a view is saved and opened without the script', { script: false }, async ({ page, open }) => {
