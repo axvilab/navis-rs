@@ -14,6 +14,8 @@ All notable changes to Navis are written down here. The format follows
 - A field that offers what fits another is left empty when its choice no longer fits. The browser showed the first
   option there, and a save kept it.
 - A select that searches on the server finds what is typed right after a click on it. Its list could stay empty.
+  Left with Escape, it no longer opens again when a late answer comes.
+- The theme and the density chosen are kept also when the user leaves the page at once.
 
 ## [0.12.2] - 2026-12-24
 

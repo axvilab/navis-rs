@@ -76,3 +76,22 @@ it('what is typed at once is found, though the first page is asked for after it'
   await page.evaluate(() => document.querySelector('[name=town_id]').tomselect.load(''))
   await until(...offers('Town 117'))
 })
+
+it('a list left with Escape stays closed when a late answer comes', async ({ page, open, click, until }) => {
+  await open('/admin/parcels/create')
+  await click(select('town_id'))
+  await until(`(${options})().length > 5`)
+  const chrome = await page.createCDPSession()
+  await chrome.send('Network.enable')
+  await chrome.send('Network.emulateNetworkConditions', { offline: false, latency: 500, downloadThroughput: -1, uploadThroughput: -1 })
+  const answer = page.waitForResponse(answer => answer.url().includes('search=11'))
+  await page.keyboard.type('11')
+  await page.waitForRequest(request => request.url().includes('search=11'))
+  await page.keyboard.press('Escape')
+  await answer
+  await new Promise(done => setTimeout(done, 200))
+  assert.equal((await page.evaluate(options)).length, 0)
+  // And opens again for more: Escape took the words away.
+  await page.keyboard.type('117')
+  await until(...offers('Town 117'))
+})
