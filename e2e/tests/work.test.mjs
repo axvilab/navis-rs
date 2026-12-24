@@ -110,8 +110,7 @@ it('a notice kept for the user waits in the bell', async on => {
   await choose(on, 'Moor', 'Remind me')
   await until(...notice('Kept in the bell'))
   await until(() => document.querySelector('[data-bell-count]').innerText === '1')
-  await click('.nv-notification-close')
-  await until(() => !document.querySelector('.nv-notification'))
+  // The notice is still there, and doesn't cover the bell.
   await click('.nv-bell-button')
   await until(...shows('.nv-bell-item', 'Remember Moor'))
   assert.ok(await page.$('.nv-bell-item strong'), 'Markdown is drawn')
@@ -161,3 +160,21 @@ it('a wrong field opens the tab it is in', { allow: /^422 / }, async ({ page, op
   // The amount is missing, on the other tab.
   await page.waitForSelector('[name=amount_cents]', { visible: true })
 })
+
+for (const [where, options] of Object.entries({ 'a wide window': {}, 'a phone': { width: 390, height: 760 } })) {
+  it(`a long notice stays inside ${where} and leaves the bell and the menu free`, options, async ({ page, open, until }) => {
+    await open(list)
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('navis:notify', {
+      detail: { notifications: [{ title: 'Imported', status: 'success', body: '9,988 saved, 12 rows need a fix. The file with them waits for you until tomorrow.' }] },
+    })))
+    await until(() => document.querySelector('.nv-notification') && !document.getAnimations().length)
+    const { box, covered } = await page.evaluate(() => {
+      const box = document.querySelector('.nv-notification').getBoundingClientRect()
+      const over = other => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top
+      const covered = ['.nv-bell-button', '.nv-avatar-button'].filter(one => over(document.querySelector(one).getBoundingClientRect()))
+      return { box: { left: box.left, right: innerWidth - box.right }, covered }
+    })
+    assert.ok(box.left >= 0 && box.right >= 0, JSON.stringify(box))
+    assert.deepEqual(covered, [])
+  })
+}
