@@ -1127,6 +1127,24 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn offered_up_to<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        most: u64,
+    ) -> Boxed<'a, Option<Vec<Offered>>> {
+        Box::pin(async move {
+            let rows = self.offered(request, picker).await?.limit(most + 1).get().await?;
+            let (owner, title) = (picker.owner.map(|owner| owner.name), picker.title.as_ref());
+            let few = rows.len() as u64 <= most;
+            Ok(few.then(|| rows.iter().map(|row| offered::<R>(row, owner, title)).collect()))
+        })
+    }
+
+    fn unique_columns<'a>(&'a self) -> Boxed<'a, Vec<&'static str>> {
+        Box::pin(crate::title::unique_columns_of::<R::Model>())
+    }
+
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>> {
         Box::pin(async move {
             Ok(self

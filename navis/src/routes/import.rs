@@ -5,6 +5,7 @@ use laravel::http::{Download, UploadedFile};
 
 use super::*;
 use crate::form::FieldView;
+use crate::import::cell::{DateOrder, Decimal, Guess};
 use crate::import::file::{self, Sheet, Unreadable};
 use crate::import::{self, Waiting};
 
@@ -13,7 +14,7 @@ const SAMPLES: usize = 3;
 
 /// The resource at `slug`, when it takes files and the user may create its records, with the fields
 /// of its form that a file fills and the labels of those it can't.
-async fn importing<'a, U: PanelUser>(
+pub(super) async fn importing<'a, U: PanelUser>(
     state: &'a State,
     visit: &Visit<U>,
     slug: &str,
@@ -49,7 +50,7 @@ async fn matched<U: PanelUser>(
 }
 
 /// The data of a page of the import, under the resource's list.
-fn page_of<U: PanelUser>(state: &State, visit: &Visit<U>, resource: &dyn AnyResource) -> Value {
+pub(super) fn page_of<U: PanelUser>(state: &State, visit: &Visit<U>, resource: &dyn AnyResource) -> Value {
     let info = resource.info();
     let (i18n, lang) = (&state.0.i18n, visit.lang.as_str());
     let plural = info.plural(i18n, lang);
@@ -179,6 +180,8 @@ pub(crate) async fn import_upload<U: PanelUser>(
         encoding: encoding.to_owned(),
         separator,
         columns,
+        decimal: None,
+        dates: None,
     };
     let id = import::keep(bytes, &waiting).await?;
     Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}"))).into_response())
@@ -237,6 +240,9 @@ pub(crate) struct ColumnsSent {
     encoding: String,
     #[serde(default)]
     separator: String,
+    /// Nothing while the page asks for it.
+    decimal: Option<String>,
+    dates: Option<String>,
     #[serde(default)]
     columns: std::collections::BTreeMap<String, Option<usize>>,
     /// The button that goes on, and not a change of a choice.
@@ -272,6 +278,10 @@ pub(crate) async fn import_choose<U: PanelUser>(
     waiting.separator = separator;
     let sheet = file::decode(&bytes, &waiting.encoding).and_then(|text| file::read(&text, waiting.separator));
     if let Ok(sheet) = &sheet {
+        // Only what differs from what the values told is a choice: other columns may tell another.
+        let told = waiting.guess(&fields, sheet);
+        waiting.decimal = chosen(sent.decimal.as_deref(), told.0).filter(|_| !read_anew);
+        waiting.dates = chosen(sent.dates.as_deref(), told.1).filter(|_| !read_anew);
         // Read another way the file has other columns, so they are matched again.
         waiting.columns = if read_anew {
             matched(&state, &visit, resource, &request, (&fields, sheet)).await?
@@ -285,6 +295,9 @@ pub(crate) async fn import_choose<U: PanelUser>(
     }
     import::save(&id, &waiting).await?;
     let next = sent.next.is_some();
+    if next && sheet.as_ref().is_ok_and(|sheet| complete(&waiting, &fields, sheet)) {
+        return Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}/check"))).into_response());
+    }
     Ok(columns_page(
         &state,
         &visit,
@@ -294,6 +307,43 @@ pub(crate) async fn import_choose<U: PanelUser>(
         sheet,
         next,
     ))
+}
+
+/// What was sent as `value`, unless the file's values say the same.
+fn chosen<T: serde::de::DeserializeOwned + PartialEq + Copy>(value: Option<&str>, told: Guess<T>) -> Option<T> {
+    let value: T = serde_json::from_value(Value::from(value?)).ok()?;
+    (told != Guess::Known(value)).then_some(value)
+}
+
+/// The select of how the file writes something: what its values told or the user chose; nothing
+/// when no value can be read two ways.
+fn written<T: serde::Serialize + Copy>(
+    told: Guess<T>,
+    chosen: Option<T>,
+    options: &[(T, String)],
+    asked: bool,
+) -> Value {
+    let value = match told {
+        Guess::Unneeded => return Value::Null,
+        Guess::Known(known) => Some(chosen.unwrap_or(known)),
+        Guess::Unclear => chosen,
+    };
+    let options: Vec<Value> = options
+        .iter()
+        .map(|(value, label)| serde_json::json!({ "value": value, "label": label }))
+        .collect();
+    serde_json::json!({ "value": value, "options": options, "missing": asked && value.is_none() })
+}
+
+/// Whether nothing is left to choose: each required field has its column, and it is known how the
+/// file writes its numbers and dates.
+pub(super) fn complete(waiting: &Waiting, fields: &[FieldView], sheet: &Sheet) -> bool {
+    let (decimal, dates) = waiting.guess(fields, sheet);
+    fields
+        .iter()
+        .all(|field| !field.required || waiting.columns.contains_key(field.name))
+        && (decimal != Guess::Unclear || waiting.decimal.is_some())
+        && (dates != Guess::Unclear || waiting.dates.is_some())
 }
 
 /// The page of the columns; `asked` for what is still to choose after the button that goes on.
@@ -321,6 +371,8 @@ fn columns_page<U: PanelUser>(
         .zip(["Comma", "Semicolon", "Tab", "Vertical bar"])
         .map(|(separator, name)| serde_json::json!({ "value": separator.to_string(), "label": text(name) }))
         .collect();
+    data["decimal"] = Value::Null;
+    data["dates"] = Value::Null;
     data["fields"] = Value::Array(Vec::new());
     data["unused"] = Value::Null;
     data["rows"] = Value::Null;
@@ -359,6 +411,15 @@ fn columns_page<U: PanelUser>(
         })
         .collect();
     data["options"] = Value::Array(options);
+    let (decimal, dates) = waiting.guess(fields, &sheet);
+    let decimal_options = [(Decimal::Point, text("Point")), (Decimal::Comma, text("Comma"))];
+    let date_options = [
+        (DateOrder::Day, text("Day, month, year")),
+        (DateOrder::Month, text("Month, day, year")),
+    ];
+    data["decimal"] = written(decimal, waiting.decimal, &decimal_options, asked);
+    data["dates"] = written(dates, waiting.dates, &date_options, asked);
+    wrong |= data["decimal"]["missing"] == true || data["dates"]["missing"] == true;
     let unused: Vec<String> = (0..sheet.headings.len())
         .filter(|at| !waiting.columns.values().any(|taken| taken == at))
         .map(heading)

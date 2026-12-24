@@ -65,21 +65,27 @@ pub(crate) fn connection_of<M: Model>() -> laravel::Result<laravel::db::Connecti
     }
 }
 
-/// Asks the database for the model's table's indexes. Never the key, and never a column whose
-/// name says it holds a secret.
-pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
+/// The model's columns that a unique index covers by itself, in the model's order, as the database
+/// says. Never the key, and never a column whose name says it holds a secret.
+pub(crate) async fn unique_columns_of<M: Model>() -> laravel::Result<Vec<&'static str>> {
     let table = M::META.table;
     let indexes = connection_of::<M>()?.schema().indexes(table).await?;
-    let unique = M::META
+    Ok(M::META
         .columns
         .iter()
         .map(|column| column.name)
         .filter(|name| *name != M::META.key.name() && !crate::table::list::is_secret(name))
-        .find(|name| {
+        .filter(|name| {
             indexes
                 .iter()
                 .any(|index| index.unique && !index.primary && index.columns.len() == 1 && index.columns[0] == *name)
-        });
+        })
+        .collect())
+}
+
+/// Asks the database for the model's first unique column.
+pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
+    let unique = unique_columns_of::<M>().await?.first().copied();
     unique_columns()
         .write()
         .unwrap_or_else(PoisonError::into_inner)

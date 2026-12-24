@@ -1,6 +1,7 @@
 //! Importing a CSV file through a resource's form: the file waiting on the server, and which of its
 //! columns goes to which field.
 
+pub(crate) mod cell;
 pub(crate) mod file;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use laravel::stream::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use self::cell::{DateOrder, Decimal, Guess};
 use self::file::Sheet;
 use crate::form::{FieldView, SectionView};
 
@@ -52,6 +54,59 @@ pub(crate) struct Waiting {
     pub separator: char,
     /// Which column of the file, by its place, each field takes, by the field's name.
     pub columns: BTreeMap<String, usize>,
+    /// How the file writes its numbers and dates, where the user said so and it wasn't told by them.
+    #[serde(default)]
+    pub decimal: Option<Decimal>,
+    #[serde(default)]
+    pub dates: Option<DateOrder>,
+}
+
+impl Waiting {
+    /// What the values of `sheet` in the columns chosen say of how they are written.
+    pub(crate) fn guess(&self, fields: &[FieldView], sheet: &Sheet) -> (Guess<Decimal>, Guess<DateOrder>) {
+        let cells = |wanted: fn(&FieldView) -> bool| {
+            let columns: Vec<(usize, bool)> = fields
+                .iter()
+                .filter(|field| wanted(field))
+                .filter_map(|field| Some((*self.columns.get(field.name)?, is_whole(field))))
+                .collect();
+            sheet.rows.iter().flat_map(move |row| {
+                let cells = columns.clone().into_iter();
+                cells.filter_map(|(at, whole)| Some((row.cells.get(at)?.as_str(), whole)))
+            })
+        };
+        let dates = cells(|field| matches!(field.control, "date" | "datetime-local"));
+        (
+            cell::guess_decimal(cells(is_number)),
+            cell::guess_order(dates.map(|(cell, _)| cell)),
+        )
+    }
+}
+
+/// How far the check of a file's rows has come.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Checked {
+    /// How many rows were looked at.
+    pub done: usize,
+    pub wrong: Vec<WrongRow>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct WrongRow {
+    pub line: u64,
+    /// The row's first value, for people to know it by.
+    pub name: String,
+    /// Each field's label and what is wrong with it.
+    pub problems: Vec<(String, String)>,
+}
+
+pub(crate) fn is_number(field: &FieldView) -> bool {
+    field.control == "number" || field.decimal_keys
+}
+
+/// Whether the field takes numbers without a fraction only.
+pub(crate) fn is_whole(field: &FieldView) -> bool {
+    field.control == "number" && field.step.is_none()
 }
 
 fn path(id: &str, extension: &str) -> String {
@@ -70,10 +125,23 @@ pub(crate) async fn keep(bytes: Vec<u8>, waiting: &Waiting) -> laravel::Result<S
     Ok(id)
 }
 
+/// Keeps what was said of a file. Its rows are to be checked anew.
 pub(crate) async fn save(id: &str, waiting: &Waiting) -> laravel::Result<()> {
     storage::disk(DISK)?
         .put(&path(id, "json"), serde_json::to_string(waiting)?)
+        .await?;
+    save_checked(id, &Checked::default()).await
+}
+
+pub(crate) async fn save_checked(id: &str, checked: &Checked) -> laravel::Result<()> {
+    storage::disk(DISK)?
+        .put(&path(id, "check.json"), serde_json::to_string(checked)?)
         .await
+}
+
+/// How far the check of a file that [`find`] found has come.
+pub(crate) async fn checked(id: &str) -> laravel::Result<Checked> {
+    storage::disk(DISK)?.json(&path(id, "check.json")).await
 }
 
 /// The file with this id that `user` sent for `resource`, and its bytes.

@@ -3,11 +3,12 @@
 
 use std::borrow::Cow;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use laravel::axum::extract::{FromRequest, Request as RawRequest};
 use laravel::axum::response::Response as RawResponse;
-use laravel::http::{IntoResponse, NoContent};
-use laravel::validation::ValidRequest;
+use laravel::http::{IntoResponse, NoContent, Request};
+use laravel::validation::{InvalidInput, ValidRequest, ValidationError};
 
 use super::*;
 
@@ -23,12 +24,31 @@ where
     T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
 {
     Box::pin(async move {
+        if request.extensions().get::<WholeForm>().is_some() {
+            let answer = match Request::from_request(request, &()).await {
+                Ok(request) => request.validate::<T>().await.err(),
+                Err(answer) => return answer.into_response().into_http(),
+            };
+            let mut response = NoContent.into_response().into_http();
+            if let Some(refused) = answer {
+                response.extensions_mut().insert(Refused(Arc::new(refused)));
+            }
+            return response;
+        }
         match ValidRequest::<T>::from_request(request, &()).await {
             Ok(_) => NoContent.into_response().into_http(),
             Err(answer) => answer,
         }
     })
 }
+
+/// Marks a request made by the panel itself, whose every field is checked, and whose errors it reads
+/// from the answer as [`Refused`].
+#[derive(Clone, Copy)]
+struct WholeForm;
+
+#[derive(Clone)]
+struct Refused(Arc<ValidationError>);
 
 /// What a form's fields are checked by before it is sent.
 pub(crate) struct FormCheck {
@@ -51,6 +71,19 @@ impl FormCheck {
             fields: fields.iter().filter(may_ask).map(|spec| spec.field.name).collect(),
             morphs: Vec::new(),
             labels: labels_of(fields, names),
+        }
+    }
+
+    /// What the input struct says of every field of `request`; nothing is written.
+    pub(crate) async fn whole(&self, mut request: Request) -> laravel::Result<Option<InvalidInput>> {
+        request.extensions_mut().insert(WholeForm);
+        let mut answer = (self.check)(request.into_http()).await;
+        let refused = answer.extensions_mut().remove::<Refused>();
+        match refused.and_then(|Refused(refused)| Arc::into_inner(refused)) {
+            Some(ValidationError::Invalid(errors)) => Ok(Some(errors)),
+            Some(ValidationError::Failed(error)) => Err(error),
+            None if answer.status().is_success() => Ok(None),
+            None => Err(laravel::abort(answer.status().as_u16())),
         }
     }
 
