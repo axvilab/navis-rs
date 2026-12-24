@@ -139,3 +139,54 @@ it('a moment is chosen with its time', async ({ page, open, click, until, value 
   await page.keyboard.press('Escape')
   assert.match(await value('[name=checked_at]'), /^\d{4}-\d\d-10T/)
 })
+
+it('a select with a search is typed in and chosen from the keyboard', async ({ page, open, click, until, value }) => {
+  await open(create)
+  await click('.nv-field:has([name=kind]) .ts-control')
+  await page.keyboard.type('comp')
+  await until(() => {
+    const shown = [...document.querySelectorAll('.nv-select-list .nv-select-option')].filter(one => one.getClientRects().length)
+    return shown.length === 1 && shown[0].innerText.includes('Compass')
+  })
+  await page.keyboard.press('Enter')
+  assert.equal(await value('[name=kind]'), 'compass')
+})
+
+it('rows of a field are added, moved and removed', async ({ page, open, click, type, value }) => {
+  await open(create)
+  const add = '[data-repeat-name=items] ~ [data-repeat-add], [data-repeat-name=items] [data-repeat-add]'
+  for (const [at, item] of ['One', 'Two', 'Three'].entries()) {
+    await click(add)
+    await type(`[name="items[${at}][item]"]`, item)
+  }
+  const row = at => `[data-repeat-name=items] [data-repeat-row]:nth-child(${at})`
+  await click(`${row(3)} [data-repeat-up]`)
+  assert.equal(await value('[name="items[1][item]"]'), 'Three')
+  await click(`${row(1)} [data-repeat-remove]`)
+  assert.equal(await value('[name="items[0][item]"]'), 'Three')
+  assert.equal(await value('[name="items[1][item]"]'), 'Two')
+  assert.equal((await page.$$('[data-repeat-name=items] [data-repeat-row]')).length, 2)
+})
+
+it('a tag is taken away with its cross and with Backspace', async ({ page, open, click, type, texts }) => {
+  await open(create)
+  for (const tag of ['new', 'wet', 'old']) {
+    await type('[data-tags-input]', tag)
+    await page.keyboard.press('Enter')
+  }
+  await click('[data-tag]:nth-child(2) [data-tags-remove]')
+  assert.deepEqual(await texts('.nv-tag-text'), ['new', 'old'])
+  await click('[data-tags-input]')
+  await page.keyboard.press('Backspace')
+  assert.deepEqual(await texts('.nv-tag-text'), ['new'])
+})
+
+it('Markdown is marked with a button and shown as it will look', async ({ page, open, click, type, value }) => {
+  await open(create)
+  await type('[name=report]', 'strong')
+  await page.$eval('[name=report]', field => field.select())
+  await click('[data-markdown-tool=bold]')
+  assert.equal(await value('[name=report]'), '**strong**')
+  await click('[data-markdown-mode=preview]')
+  await page.waitForSelector('[data-markdown-output] strong', { visible: true })
+})
