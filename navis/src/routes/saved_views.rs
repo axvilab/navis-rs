@@ -9,10 +9,6 @@ pub(super) fn has_views(state: &State, resource: &dyn AnyResource) -> bool {
     state.0.saved_views && resource.saves_views()
 }
 
-fn columns_now(request: &Request, slug: &str) -> Choices {
-    Choices::parse(request.cookie(&columns::cookie_name(slug)).as_deref())
-}
-
 /// The user's views of the list; `None` where it has none, or they can't be read.
 pub(super) async fn views_for<U: PanelUser>(
     state: &State,
@@ -77,7 +73,7 @@ fn shown_as(state: &State, request: &Request, slug: &str, view: SavedView) -> la
         ..ListState::from_query(&view.state)
     };
     let response = Redirect::to(list.url(&state.0.url(&format!("/{slug}")))).into_response();
-    Ok(with_columns(response, state, slug, view.columns))
+    Ok(with_columns(response, state, (slug, true), view.columns))
 }
 
 /// Whether one of `views` is what the user has the list open with.
@@ -117,7 +113,7 @@ pub(super) fn views_menu<U: PanelUser>(
     let open = views.iter().find(|view| Some(view.id) == shown.view).map(|view| {
         let mut open = item(view);
         let columns = Choices::parse(view.columns.as_deref());
-        open["changed"] = Value::from(view.state != shown.kept() || columns != columns_now(request, slug));
+        open["changed"] = Value::from(view.state != shown.kept() || columns != columns_now(request, slug, &shown));
         open["may_change"] = Value::from(view.user_key == user || shares);
         open["may_share"] = Value::from(shares || view.is_shared);
         open
@@ -188,8 +184,9 @@ impl ViewSent {
 
     /// The list as a view keeps it; `None` for an address too long to keep.
     fn shown(&self, request: &Request, slug: &str) -> laravel::Result<Option<Shown>> {
-        let state = self.list().kept();
-        let columns = kept_columns(&columns_now(request, slug))?;
+        let list = self.list();
+        let state = list.kept();
+        let columns = kept_columns(&columns_now(request, slug, &list))?;
         Ok((state.len() <= LONGEST_STATE).then_some(Shown { state, columns }))
     }
 }

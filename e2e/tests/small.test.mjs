@@ -151,3 +151,24 @@ it('a one-time code is typed box by box, taken back and pasted', async ({ page, 
   })
   assert.equal(await code(), '987654')
 })
+
+it('on paper a list is its rows, dark on white in the dark theme too', { dark: true }, async ({ page, open, until }) => {
+  await open('/admin/entries')
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+  const button = () => page.$eval('.nv-table-tools .nv-btn', one => getComputedStyle(one).backgroundColor)
+  await until(() => !document.getAnimations().some(one => one.playState === 'running'))
+  assert.notEqual(await button(), 'rgb(255, 255, 255)')
+  await page.emulateMediaType('print')
+  const seen = selector => page.$$eval(selector, found => found.filter(one => one.getClientRects().length).length)
+  for (const pressed of ['.nv-btn', '.nv-sidebar', '.nv-topbar', '.nv-actions-cell', '.nv-select-cell', '.nv-copy']) assert.equal(await seen(pressed), 0, pressed)
+  assert.ok(await seen('tbody td[data-col=number]') > 10)
+  const [ink, paper] = await page.evaluate(() => ['--nv-ink', '--nv-canvas'].map(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()))
+  assert.deepEqual([ink, paper], ['#15232d', '#ffffff'])
+})
+
+it("a long form's buttons take one row on a phone", { width: 390, height: 760 }, async ({ page, open }) => {
+  await open('/admin/samples/create')
+  const tops = await page.$$eval('.nv-form-actions > .nv-btn', found => found.filter(one => one.getClientRects().length).map(one => Math.round(one.getBoundingClientRect().top)))
+  assert.equal(new Set(tops).size, 1, String(tops))
+  assert.equal(tops.length, 2)
+})
