@@ -17,7 +17,7 @@ use crate::import::{self, Held, Unsaved, Written, WrongRow};
 /// After so many rows in a row that the server itself failed on, the import waits for the user.
 const MOST_FAILING: usize = 10;
 
-/// `GET {panel}/{resource}/import/{id}/write`: how far the writing has come, and what wasn't saved.
+/// `GET {panel}/{resource}/_import/{id}/write`: how far the writing has come, and what wasn't saved.
 pub(crate) async fn import_written<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -34,7 +34,7 @@ pub(crate) async fn import_written<U: PanelUser>(
         Err(elsewhere) => return Ok(elsewhere),
     };
     let Some(written) = import::written(&id).await? else {
-        return Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}/check"))).into_response());
+        return Ok(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}/check"))).into_response());
     };
     write_page(&state, &visit, &ready, (&id, &written), false).await
 }
@@ -50,7 +50,7 @@ pub(crate) struct WriteSent {
     again: Option<String>,
 }
 
-/// `POST {panel}/{resource}/import/{id}/write`: starts the writing, or writes the next rows.
+/// `POST {panel}/{resource}/_import/{id}/write`: starts the writing, or writes the next rows.
 pub(crate) async fn import_write<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -64,7 +64,7 @@ pub(crate) async fn import_write<U: PanelUser>(
     };
     let visit = Arc::new(visit);
     let sent: WriteSent = request.validate().await?;
-    let page = state.0.url(&format!("/{slug}/import/{id}/write"));
+    let page = state.0.url(&format!("/{slug}/_import/{id}/write"));
     // Whose the file is, before anything is done with it.
     let ready = match ready(&state, &visit, (&slug, &id), &request).await? {
         Ok(ready) => ready,
@@ -75,7 +75,7 @@ pub(crate) async fn import_write<U: PanelUser>(
     if let Some(held) = held {
         if import::written(&id).await?.is_none() {
             if sent.start.is_none() || !start(&id, &ready).await? {
-                return Ok(Redirect::to(state.0.url(&format!("/{slug}/import/{id}/check"))).into_response());
+                return Ok(Redirect::to(state.0.url(&format!("/{slug}/_import/{id}/check"))).into_response());
             }
             return Ok(Redirect::to(page).into_response());
         }
@@ -208,7 +208,7 @@ async fn tell<U: PanelUser>(state: &State, visit: &Visit<U>, ready: &Ready<'_>, 
         ))
         .link(
             i18n.get(lang, "Open", &[]),
-            state.0.url(&format!("/{}/import/{id}/write", info.slug)),
+            state.0.url(&format!("/{}/_import/{id}/write", info.slug)),
         );
     if let Err(error) = notice.keep_for(visit.user.as_ref()).await {
         tracing::warn!("Navis: the notice of an import wasn't kept: {error}");
@@ -249,7 +249,7 @@ async fn write_page<U: PanelUser>(
     Ok(view("navis::import.write", data).into_response())
 }
 
-/// `GET {panel}/{resource}/import/{id}/unsaved`: the rows that weren't saved as a file of their own,
+/// `GET {panel}/{resource}/_import/{id}/unsaved`: the rows that weren't saved as a file of their own,
 /// with why in its last column, to be put right and imported again.
 pub(crate) async fn import_unsaved<U: PanelUser>(
     auth: Auth<U>,

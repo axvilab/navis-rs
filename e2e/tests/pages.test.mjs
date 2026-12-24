@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { it } from './browser.mjs'
 
-const pages = ['/admin', '/admin/entries', '/admin/entries/create', '/admin/entries/1/edit', '/admin/entries/import', '/admin/samples', '/admin/samples/create', '/admin/harbors', '/admin/harbors/1/edit',
+const pages = ['/admin', '/admin/entries', '/admin/entries/create', '/admin/entries/1/edit', '/admin/entries/_import', '/admin/samples', '/admin/samples/create', '/admin/harbors', '/admin/harbors/1/edit',
   '/admin/tasks', '/admin/stepped-entries/create', '/admin/tabbed-entries/create', '/admin/_notices',
   '/admin/trips', '/admin/trips/create', '/admin/tabbed-entries',
   '/admin/towns', '/admin/parcels/create']

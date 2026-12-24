@@ -66,7 +66,7 @@ async fn shop() -> laravel::Result<(Application, storage::FakeDisk, User, User)>
 }
 
 async fn send(app: &Application, user: &User, name: &str, bytes: &[u8]) -> TestResponse {
-    app.post("/admin/products/import")
+    app.post("/admin/products/_import")
         .acting_as(user)
         .header("accept-language", "uk")
         .attach("file", Attachment::from_data(bytes.to_vec(), name))
@@ -77,7 +77,7 @@ async fn send(app: &Application, user: &User, name: &str, bytes: &[u8]) -> TestR
 async fn sent(app: &Application, user: &User, text: &str) -> String {
     let answer = send(app, user, "products.csv", text.as_bytes()).await;
     let to = answer.header("location").expect("the page of the columns").to_owned();
-    assert!(to.contains("/admin/products/import/"), "{to}");
+    assert!(to.contains("/admin/products/_import/"), "{to}");
     to
 }
 
@@ -88,8 +88,8 @@ async fn a_file_s_columns_are_matched_to_the_form_s_fields() -> laravel::Result<
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("href=\"/admin/products/import\"");
-    app.get("/admin/products/import")
+        .assert_see("href=\"/admin/products/_import\"");
+    app.get("/admin/products/_import")
         .acting_as(&admin)
         .await
         .assert_ok()
@@ -190,7 +190,7 @@ async fn what_isn_t_a_csv_file_is_refused_with_the_reason() -> laravel::Result<(
             .assert_unprocessable()
             .assert_see(why);
     }
-    app.post("/admin/products/import")
+    app.post("/admin/products/_import")
         .acting_as(&admin)
         .await
         .assert_unprocessable()
@@ -205,11 +205,11 @@ async fn a_file_is_its_sender_s_only() -> laravel::Result<()> {
     app.get(&page).acting_as(&other).await.assert_not_found();
     app.post(&page).acting_as(&other).await.assert_not_found();
     let id = page.rsplit('/').next().unwrap_or_default();
-    app.get(format!("/admin/orders/import/{id}"))
+    app.get(format!("/admin/orders/_import/{id}"))
         .acting_as(&admin)
         .await
         .assert_not_found();
-    app.get("/admin/products/import/..%2F..%2Fsecrets")
+    app.get("/admin/products/_import/..%2F..%2Fsecrets")
         .acting_as(&admin)
         .await
         .assert_not_found();
@@ -228,23 +228,23 @@ async fn whoever_can_t_create_records_can_t_import_them() -> laravel::Result<()>
         .acting_as(&clerk)
         .await
         .assert_ok()
-        .assert_dont_see("/admin/orders/import");
-    app.get("/admin/orders/import")
+        .assert_dont_see("/admin/orders/_import");
+    app.get("/admin/orders/_import")
         .acting_as(&clerk)
         .await
         .assert_forbidden();
-    app.post("/admin/orders/import")
+    app.post("/admin/orders/_import")
         .acting_as(&clerk)
         .await
         .assert_forbidden();
-    app.get("/admin/orders/import").acting_as(&admin).await.assert_ok();
+    app.get("/admin/orders/_import").acting_as(&admin).await.assert_ok();
     Ok(())
 }
 
 #[tokio::test]
 async fn the_example_has_the_form_s_fields() -> laravel::Result<()> {
     let (app, _disk, admin, _) = shop().await?;
-    let example = app.get("/admin/products/import/example").acting_as(&admin).await;
+    let example = app.get("/admin/products/_import/example").acting_as(&admin).await;
     example.assert_ok();
     let text = example.text();
     assert!(text.trim_start_matches('\u{feff}').starts_with("Name,SKU,"), "{text}");

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from './browser.mjs'
 
-const importing = '/admin/entries/import'
+const importing = '/admin/entries/_import'
 const next = '.nv-import-buttons button[type=submit]'
 const samples = field => `tr:has([name="columns[${field}]"]) .nv-import-samples`
 
@@ -21,18 +21,21 @@ async function choose(page, name, bytes) {
 
 it('a file is dropped, its columns are found, and a choice shows its values at once', async ({ page, open, click, until, value, texts }) => {
   await open('/admin/entries')
-  await click('.nv-table-tools a[href$="/import"]')
-  await until(() => location.pathname.endsWith('/import'))
+  await click('.nv-table-tools a[href$="/_import"]')
+  await until(() => location.pathname.endsWith("/_import"))
   await choose(page, 'old.csv', old)
   await until(() => document.querySelector('[data-upload-chosen]:not([hidden])')?.innerText.includes('old.csv'))
   await click(next)
   await page.waitForSelector('#nv-import-number')
-  assert.equal(await value('#nv-import-encoding'), 'windows-1252')
+  // Known by its words, though the panel is in English, and may be told otherwise.
+  assert.equal(await value('#nv-import-encoding'), 'windows-1251')
   assert.equal(await value('#nv-import-separator'), ';')
   assert.equal(await value('#nv-import-number'), '0')
   assert.equal(await value('#nv-import-kind'), '2')
   assert.equal(await value('#nv-import-quantity'), '')
 
+  await page.select('#nv-import-encoding', 'windows-1252')
+  await until(() => !document.querySelector('#nv-import-quantity').innerText.includes('Кількість'))
   await page.select('#nv-import-encoding', 'windows-1251')
   await until(() => document.querySelector('#nv-import-quantity').innerText.includes('Кількість'))
   const address = page.url()
@@ -69,7 +72,7 @@ it('a file goes to its columns without the script', { script: false }, async ({ 
 
 // Sends the file, and goes on from its columns with these choices.
 async function toCheck({ page, open, click }, resource, text, choices = {}) {
-  await open(`/admin/${resource}/import`)
+  await open(`/admin/${resource}/_import`)
   await choose(page, 'rows.csv', text)
   await click(next)
   await page.waitForSelector('#nv-import-encoding')
@@ -179,6 +182,7 @@ it('an import left in the middle goes on where it was, and tells of its end in t
   await open(address)
   await page.waitForFunction(...over)
   assert.match(await page.$eval('.nv-callout', callout => callout.innerText), /Saved: 1,800\. Not saved: 0\./)
+  assert.equal(await page.$eval('.nv-import-buttons .nv-btn', button => `${button.innerText.trim()} ${button.dataset.color || 'primary'}`), 'To the list primary')
   await open('/admin/parcels?search=Y-')
   assert.match(await page.$eval('main', main => main.innerText), /of 1,800 results/)
   await click('.nv-bell-button')
@@ -187,7 +191,7 @@ it('an import left in the middle goes on where it was, and tells of its end in t
 
 it('rows are saved without the script', { script: false }, async ({ page, open }) => {
   const send = selector => Promise.all([page.waitForNavigation(), page.click(selector)])
-  await open('/admin/parcels/import')
+  await open('/admin/parcels/_import')
   await choose(page, 'plain.csv', 'Code,Town\nX-1,Town 011\n')
   await send(next)
   await send('[name=_next]')

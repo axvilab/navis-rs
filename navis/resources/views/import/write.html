@@ -31,7 +31,7 @@
     {%- if wrong_rows %}
     {{ nv.button(label=__("Download the rows not saved"), href=unsaved_url, icon="download", attrs={"download": "", "hx-boost": "false"}) }}
     {%- endif %}
-    {{ nv.button(label=__("To the list"), href=list_url, variant="outlined" if wrong_rows else none, color="gray" if wrong_rows else none) }}
+    {{ nv.button(label=__("To the list"), href=list_url, variant="outlined" if wrong_rows else "solid", color="gray" if wrong_rows else "primary") }}
     {{ nv.button(label=__("Another file"), href=import_url, variant="outlined", color="gray") }}
     {%- endif %}
   </div>
