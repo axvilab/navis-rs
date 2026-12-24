@@ -47,7 +47,7 @@ pub(crate) async fn cell<U: PanelUser>(
         return Err(laravel::abort(422));
     };
     let change = [(column, value)];
-    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, &change, false).await? else {
+    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, &change, None).await? else {
         return Err(laravel::abort(403));
     };
     let back = back_on(&state, resource, &request, sent.back.as_deref());
@@ -99,8 +99,9 @@ pub(crate) async fn cell<U: PanelUser>(
 /// place, so every rule of the form holds; those columns alone are then written. `None` when the
 /// form hides one of the fields for what the record holds.
 ///
-/// With `picked`, the values name a record picked: it must be one the form's field offers, and what
-/// the record holds in the fields that wait for that one must still fit.
+/// With `moved`, the columns no two records share, the request is of another record's list, and the
+/// values name the record picked: it must be one the form's field offers, and what the record holds
+/// in the fields that wait for that one must still fit.
 pub(super) async fn save_change<U>(
     state: &State,
     visit: &Visit<U>,
@@ -108,10 +109,20 @@ pub(super) async fn save_change<U>(
     resource: &dyn AnyResource,
     key: &str,
     changes: &[(&'static str, Value)],
-    picked: bool,
+    moved: Option<&[&'static str]>,
 ) -> laravel::Result<Option<Saved>> {
     let columns: Vec<&'static str> = changes.iter().map(|(column, _)| *column).collect();
-    let (hidden, refused) = match lay_change(state, visit, request, resource, key, changes, (picked, &[])).await? {
+    let (hidden, refused) = match lay_change(
+        state,
+        visit,
+        request,
+        resource,
+        key,
+        changes,
+        (moved.is_some(), moved.unwrap_or_default()),
+    )
+    .await?
+    {
         Laid::Missing => return Ok(Some(Saved::Missing)),
         Laid::Ready(hidden, refused) => (hidden, refused),
     };
