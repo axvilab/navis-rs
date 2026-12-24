@@ -208,7 +208,7 @@ impl Resource for Products {
             .filter(Product::released_on)
             .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)
-            .import_csv(Import::new())
+            .import_csv(Import::new().match_by(Product::sku))
             .export_csv()
     }
 

@@ -26,7 +26,7 @@ where
     Box::pin(async move {
         if request.extensions().get::<WholeForm>().is_some() {
             let answer = match Request::from_request(request, &()).await {
-                Ok(request) => request.validate::<T>().await.err(),
+                Ok(request) => validated::<T>(&request).await.err(),
                 Err(answer) => return answer.into_response().into_http(),
             };
             let mut response = NoContent.into_response().into_http();
@@ -40,6 +40,40 @@ where
             Err(answer) => answer,
         }
     })
+}
+
+/// The unique columns of the record a request changes that keep the value they have. The framework
+/// knows the record a `unique(.., ignore = route("key"))` leaves alone by the address, and a request
+/// about many records has none of theirs: such a value is "taken" by the record itself.
+#[derive(Clone)]
+pub(crate) struct Unchanged(pub Vec<&'static str>);
+
+/// The request's input read as `T` and checked by its rules, but for what they say of the
+/// [`Unchanged`] values.
+#[doc(hidden)]
+pub async fn validated<T>(request: &Request) -> Result<T, ValidationError>
+where
+    T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send,
+{
+    let errors = match request.validate::<T>().await {
+        Err(ValidationError::Invalid(errors)) => errors,
+        checked => return checked,
+    };
+    let Some(Unchanged(columns)) = request.extension::<Unchanged>() else {
+        return Err(ValidationError::Invalid(errors));
+    };
+    let mut others = InvalidInput::new();
+    for (field, messages) in errors.errors() {
+        if !columns.contains(&field.as_str()) {
+            for message in messages {
+                others.add(field.clone(), message.clone());
+            }
+        }
+    }
+    if others.is_empty() {
+        return request.parse::<T>().map_err(ValidationError::Failed);
+    }
+    Err(ValidationError::Invalid(others))
 }
 
 /// Marks a request made by the panel itself, whose every field is checked, and whose errors it reads

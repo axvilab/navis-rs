@@ -3,10 +3,12 @@
 
 mod support;
 
+use laravel::http::Request;
 use laravel::http::client::Attachment;
 use laravel::storage;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::validation::{Rule, Rules, ValidatesRequest};
 use navis::{Form, Import, Resource, Table};
 use support::{Order, OrderPolicy, Product, User, app, sqlite};
 
@@ -54,6 +56,57 @@ impl Resource for Orders {
 
     fn table(table: Table<Order>) -> Table<Order> {
         table.import_csv(Import::new())
+    }
+}
+
+/// One struct for both forms, with the rule the generator writes: the record being changed keeps its
+/// own SKU, and is known by the address of its form.
+#[laravel::input(fills = Product)]
+pub struct PriceInput {
+    #[validate(required)]
+    pub name: String,
+    #[validate(required)]
+    pub sku: String,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+    pub status: String,
+    pub notes: Option<String>,
+}
+
+impl ValidatesRequest for PriceInput {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("sku", [Rule::unique(Product::sku).ignore(key)]))
+    }
+}
+
+/// A row whose SKU a product has changes it.
+pub struct Prices;
+
+#[navis::resource(input = PriceInput)]
+impl Resource for Prices {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("prices");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.import_csv(Import::new().match_by(Product::sku))
+    }
+}
+
+/// A supplier's list: only the products there are.
+pub struct Supplies;
+
+#[navis::resource(input = PriceInput)]
+impl Resource for Supplies {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("supplies");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.import_csv(Import::new().match_by(Product::sku).update_only())
     }
 }
 
@@ -506,4 +559,95 @@ async fn a_row_the_server_stopped_at_isn_t_written_again() -> laravel::Result<()
         .assert_see("The server stopped at this row, which may have been saved");
     assert_eq!(names(&app).await?[before..], ["Hook"]);
     Ok(())
+}
+
+/// Imports `text` into the resource at `slug` with the columns it has, and gives the check's page and
+/// the last one.
+async fn import(app: &Application, user: &User, slug: &str, text: &str) -> (String, String) {
+    let answer = app
+        .post(format!("/admin/{slug}/_import"))
+        .acting_as(user)
+        .attach("file", Attachment::from_data(text.as_bytes().to_vec(), "prices.csv"))
+        .await;
+    let page = answer.header("location").expect("the page of the columns").to_owned();
+    let headings = text.lines().next().unwrap_or_default().split(',').enumerate();
+    let mut form: Vec<(String, String)> = headings
+        .map(|(at, heading)| (format!("columns[{heading}]"), at.to_string()))
+        .collect();
+    form.push(("_next".to_owned(), "1".to_owned()));
+    app.post(&page).acting_as(user).form(form).await.assert_redirect();
+    let checked = app
+        .post(format!("{page}/check"))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .text();
+    let write = format!("{page}/write");
+    app.post(&write).acting_as(user).form([("_start", "1")]).await;
+    let written = app.post(&write).acting_as(user).await.text();
+    (checked, written)
+}
+
+async fn two_products(app: &Application) -> laravel::Result<()> {
+    app.scope(async || {
+        for (name, sku) in [("Rope", "M-1"), ("Hook", "M-2")] {
+            Product::create()
+                .name(name)
+                .sku(sku)
+                .price_cents(100)
+                .status("draft")
+                .notes(Some("Kept".to_owned()))
+                .await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_matched_row_changes_its_record_and_leaves_what_the_file_has_not() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    two_products(&app).await?;
+    let before = names(&app).await?.len();
+    let text =
+        "sku,price_cents,name,status\nM-1,250,Rope,draft\nM-2,-5,Hook,draft\nM-3,70,Chain,draft\nM-1,9,Rope,draft\n";
+    let (checked, written) = import(&app, &admin, "prices", text).await;
+    assert!(checked.contains("New: 1. To change: 1. To fix: 2."), "{checked}");
+    assert!(checked.contains("The same value is on line 2."));
+    assert!(written.contains("Saved: 2. Not saved: 2."), "{written}");
+    assert_eq!(names(&app).await?.len(), before + 1);
+    app.scope(async || {
+        let rope = Product::query().filter(Product::sku.eq("M-1")).first_or_fail().await?;
+        assert_eq!((rope.price_cents, rope.notes.as_deref()), (250, Some("Kept")));
+        let hook = Product::query().filter(Product::sku.eq("M-2")).first_or_fail().await?;
+        assert_eq!(hook.price_cents, 100);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn an_import_that_only_updates_adds_nothing() -> laravel::Result<()> {
+    let (app, _disk, admin, _) = shop().await?;
+    two_products(&app).await?;
+    let before = names(&app).await?;
+    let (checked, written) = import(
+        &app,
+        &admin,
+        "supplies",
+        "sku,price_cents,notes\nM-1,300,\nM-9,1,x\n,2,x\n",
+    )
+    .await;
+    assert!(checked.contains("New: 0. To change: 1. To fix: 2."), "{checked}");
+    assert!(checked.contains("No record has “M-9” here."));
+    assert!(checked.contains("Nothing says which record this row is."));
+    assert!(written.contains("Saved: 1. Not saved: 2."), "{written}");
+    assert_eq!(names(&app).await?, before);
+    app.scope(async || {
+        let rope = Product::query().filter(Product::sku.eq("M-1")).first_or_fail().await?;
+        // An empty cell empties its field.
+        assert_eq!((rope.price_cents, rope.notes), (300, None));
+        Ok(())
+    })
+    .await
 }

@@ -11,7 +11,7 @@
   {%- elif wrong_rows %}
   {{ nv.callout(heading=__("Some rows can't be imported as they are."), description=good_and_wrong, color="warning") }}
   {%- else %}
-  {{ nv.callout(heading=__("Every row can be imported."), color="success") }}
+  {{ nv.callout(heading=__("Every row can be imported."), description=good_and_wrong if matches else none, color="success") }}
   {%- endif %}
   {%- if finished and wrong_rows %}
   {% include "navis::import._rows" %}

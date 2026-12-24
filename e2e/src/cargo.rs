@@ -64,3 +64,21 @@ impl Resource for Parcels {
             .import_csv(navis::Import::new())
     }
 }
+
+/// The same parcels, imported by their codes: a row of one there is changes it.
+pub struct KnownParcels;
+
+#[navis::resource(input = StoreParcel, relations(town), sync(towns))]
+impl Resource for KnownParcels {
+    type Model = Parcel;
+    const SLUG: Option<&'static str> = Some("known-parcels");
+    const IN_MENU: bool = false;
+
+    fn table(table: Table<Parcel>) -> Table<Parcel> {
+        table
+            .column(Parcel::code)
+            .searchable()
+            .column(Parcel::town)
+            .import_csv(navis::Import::new().match_by(Parcel::code))
+    }
+}

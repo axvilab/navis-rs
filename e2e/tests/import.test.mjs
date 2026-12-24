@@ -200,3 +200,16 @@ it('rows are saved without the script', { script: false }, async ({ page, open }
   await send('.nv-import-buttons button')
   assert.match(await page.$eval('.nv-callout', callout => callout.innerText), /Saved: 1\. Not saved: 0\./)
 })
+
+it('a row of a record there is changes it, and any other is a new one', async on => {
+  const { page, open, until, texts } = on
+  await toCheck(on, 'parcels', 'Code,Town\nK-1,Town 020\n')
+  await start(on)
+  await page.waitForFunction(...over)
+  await toCheck(on, 'known-parcels', 'Code,Town\nK-1,Town 021\nK-2,Town 022\n')
+  await until(() => document.querySelector('.nv-callout')?.innerText.includes('New: 1. To change: 1. To fix: 0.'))
+  await start(on)
+  await page.waitForFunction(...over)
+  await open('/admin/parcels?search=K-')
+  assert.deepEqual((await texts('tbody tr')).map(row => row.replace(/\s+/g, ' ').trim()).sort(), ['K-1 Town 021', 'K-2 Town 022'])
+})

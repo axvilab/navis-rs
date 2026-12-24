@@ -5,9 +5,11 @@ pub(crate) mod cell;
 pub(crate) mod file;
 
 use std::collections::{BTreeMap, HashSet};
+use std::marker::PhantomData;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use laravel::model::Column;
 use laravel::storage::{self, Disk};
 use laravel::stream::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -16,22 +18,94 @@ use serde_json::Value;
 use self::cell::{DateOrder, Decimal, Guess};
 use self::file::Sheet;
 use crate::form::{FieldView, SectionView};
+use crate::relation::Owner;
 
 /// How a table's records are imported from a CSV file, for
 /// [`Table::import_csv`](crate::Table::import_csv).
 ///
 /// ```ignore
+/// // Each row is a new record.
 /// table.import_csv(Import::new())
+/// // A row whose SKU a product has changes it, and any other is a new product.
+/// table.import_csv(Import::new().match_by(Product::sku))
+/// // A supplier's price list: only the products there are.
+/// table.import_csv(Import::new().match_by(Product::sku).update_only())
 /// ```
-#[derive(Clone, Debug, Default)]
 #[must_use]
-#[non_exhaustive]
-pub struct Import {}
+pub struct Import<M, S = Adding> {
+    spec: ImportSpec,
+    types: PhantomData<fn() -> (M, S)>,
+}
 
-impl Import {
+/// The state of an [`Import`] whose rows are all new records.
+#[derive(Debug)]
+pub struct Adding;
+
+/// The state of an [`Import`] after [`match_by`](Import::match_by).
+#[derive(Debug)]
+pub struct Matching;
+
+impl<M, S> std::fmt::Debug for Import<M, S> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.spec.fmt(formatter)
+    }
+}
+
+/// What an [`Import`] says, without its types.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ImportSpec {
+    /// The column that tells which record a row is.
+    pub by: Option<Owner>,
+    /// Rows no record has are new ones.
+    pub adds: bool,
+}
+
+impl<M> Import<M> {
     /// An import that adds new records, each row through the resource's form.
     pub const fn new() -> Self {
-        Self {}
+        Self {
+            spec: ImportSpec { by: None, adds: true },
+            types: PhantomData,
+        }
+    }
+
+    /// A row whose value for `column` a record has already changes that record, as its form would
+    /// with the file's columns typed anew: what the file has no column for stays. An empty cell
+    /// empties the field. A row whose value no record has is a new one.
+    ///
+    /// Give it a column no two records share, such as a SKU: a value that several records have is
+    /// said to be wrong. The column must be a field of the form.
+    pub fn match_by<T>(self, column: Column<M, T>) -> Import<M, Matching>
+    where
+        T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>,
+    {
+        Import {
+            spec: ImportSpec {
+                by: Some(Owner::of(column)),
+                ..self.spec
+            },
+            types: PhantomData,
+        }
+    }
+}
+
+impl<M> Default for Import<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<M> Import<M, Matching> {
+    /// Only changes the records there are: a row that finds none is said to be wrong.
+    pub const fn update_only(mut self) -> Self {
+        self.spec.adds = false;
+        self
+    }
+}
+
+impl<M, S> Import<M, S> {
+    pub(crate) const fn spec(&self) -> ImportSpec {
+        self.spec
     }
 }
 
@@ -89,6 +163,9 @@ impl Waiting {
 pub(crate) struct Checked {
     /// How many rows were looked at.
     pub done: usize,
+    /// How many of the good ones change a record there is.
+    #[serde(default)]
+    pub changes: usize,
     pub wrong: Vec<WrongRow>,
 }
 

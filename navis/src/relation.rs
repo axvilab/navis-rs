@@ -178,6 +178,18 @@ pub(crate) struct Owner {
     pub value: fn(&str) -> Option<laravel::db::Value<'static>>,
 }
 
+impl Owner {
+    pub(crate) fn of<N, T>(column: Column<N, T>) -> Self
+    where
+        T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>,
+    {
+        Self {
+            name: column.name(),
+            value: owner_value::<T>,
+        }
+    }
+}
+
 impl PartialEq for Owner {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
@@ -354,10 +366,7 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
         mut self,
         column: Column<N, T>,
     ) -> Self {
-        self.owner = Some(Owner {
-            name: column.name(),
-            value: owner_value::<T>,
-        });
+        self.owner = Some(Owner::of(column));
         self
     }
 
