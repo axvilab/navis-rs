@@ -27,6 +27,9 @@
 {%- set waits = field.waits %}
 {%- set options_url = action ~ "/fields/" ~ field.name ~ "/_options" if waits and waits.other else none -%}
 {%- set select_hint = waits.first if waits and waits.first else __("Select an option") -%}
+{#- A choice that no longer fits isn't among the options: were it named, the browser would show the
+    first of them in its place. -#}
+{%- set chosen = "" if waits and waits.cleared else (old(field.name, field.value) if keep_old else field.value) -%}
 <div class="nv-form-item" data-span="{{ field.span }}"
   {%- if options_url %} data-options-of="{{ field.name }}" data-options-for="{{ waits.other }}" data-options-given="{{ waits.given }}" data-options-url="{{ options_url }}"{% endif %}
   {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
@@ -86,11 +89,11 @@
         which the select with search makes needless. -#}
     {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
     {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, described_by=field.id ~ "-error" if problem else none, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=chosen, searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, described_by=field.id ~ "-error" if problem else none, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "morph" %}
     {% include "navis::partials.morph" %}
   {%- elif field.control == "select" %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, described_by=field.id ~ "-error" if problem else none, required=field.required, autofocus=focus) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=chosen, searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, described_by=field.id ~ "-error" if problem else none, required=field.required, autofocus=focus) }}
   {%- elif field.control == "tags" %}
     {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
     {% include "navis::partials.list-tags" %}

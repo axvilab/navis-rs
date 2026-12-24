@@ -635,6 +635,7 @@ async fn the_script_gets_the_fields_that_changed(connection: ConnectionConfig) -
         region.contains("data-options-cleared>Region: the earlier choice no longer fits and was cleared.</p>"),
         "{region}"
     );
+    assert!(region.contains("<option value=\"\" selected"), "{region}");
     // The region cleared, the city after it waits; the deck's fields have nothing to do with it.
     let city = item(&html, "city_id");
     assert!(
@@ -670,6 +671,8 @@ async fn the_script_gets_the_fields_that_changed(connection: ConnectionConfig) -
     let cabin = item(&html, "cabin");
     assert!(cabin.contains(">Bunk</option>") && !cabin.contains("Suite"), "{cabin}");
     assert!(cabin.contains("data-options-cleared"), "{cabin}");
+    // Nothing is chosen in its place: a browser shows the first option when none is selected.
+    assert!(cabin.contains("<option value=\"\" selected"), "{cabin}");
     // Laid out as radio buttons, with "None" first.
     let html = ask("/admin/fixed-trips/fields/cabin/_options", &[("deck", "lower")])
         .await
