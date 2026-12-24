@@ -53,7 +53,7 @@ it('selecting rows moves none of them, and what is exported is the selected', as
   await click('tbody tr:nth-child(1) [data-select-row]')
   await click('tbody tr:nth-child(2) [data-select-row]')
   await until(() => document.querySelector('[data-bulk-count]').innerText.startsWith('2 '))
-  assert.ok(Math.abs((await top()) - before) < 3, 'the rows moved')
+  assert.ok(Math.abs((await top()) - before) < 0.5, 'the rows moved')
   assert.equal(await page.$eval('.nv-table-tools a[download]', link => getComputedStyle(link).visibility), 'hidden')
   const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/export'))
   await click('.nv-bulk [data-download]')

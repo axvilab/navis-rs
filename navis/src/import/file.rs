@@ -145,7 +145,13 @@ impl Lines<'_> {
         while matches!(bytes.get(start), Some(b'\r' | b'\n')) {
             start += 1;
         }
-        self.line += bytes[self.at..start].iter().filter(|byte| **byte == b'\n').count() as u64;
+        // A line ends with `\n`, `\r\n`, or on an old Mac `\r` alone.
+        let ends = (self.at..start).filter(|at| match bytes[*at] {
+            b'\n' => true,
+            b'\r' => bytes.get(at + 1) != Some(&b'\n'),
+            _ => false,
+        });
+        self.line += ends.count() as u64;
         self.at = start;
         self.line
     }

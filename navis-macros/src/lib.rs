@@ -1239,7 +1239,7 @@ fn writes(
     let store_name = name_of(store_input);
     let update_name = name_of(update_input);
     let check_of = |input: Option<&Type>| match input {
-        Some(input) => quote!(::std::option::Option::Some(::navis::__private::check_fields::<#input>)),
+        Some(input) => quote!(::std::option::Option::Some(::navis::__private::FieldsCheck::of::<#input>())),
         None => quote!(::std::option::Option::None),
     };
     let store_check = check_of(store_input);

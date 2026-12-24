@@ -3,7 +3,6 @@
 
 use std::borrow::Cow;
 use std::pin::Pin;
-use std::sync::Arc;
 
 use laravel::axum::extract::{FromRequest, Request as RawRequest};
 use laravel::axum::response::Response as RawResponse;
@@ -12,29 +11,46 @@ use laravel::validation::{InvalidInput, ValidRequest, ValidationError};
 
 use super::*;
 
-/// Checks the fields a Precognition request names by the rules of a form's input struct, as the
-/// framework does, and answers as it does.
+/// What a form's fields are checked by before it is sent: its input struct.
 #[doc(hidden)]
-pub type FieldsCheck = fn(RawRequest) -> Pin<Box<dyn Future<Output = RawResponse> + Send>>;
+#[derive(Clone, Copy)]
+pub struct FieldsCheck {
+    /// Checks the fields a Precognition request names, as the framework does, and answers as it does.
+    pub(crate) asked: fn(RawRequest) -> Pin<Box<dyn Future<Output = RawResponse> + Send>>,
+    /// What is wrong with a whole request; nothing is written.
+    pub(crate) whole: for<'r> fn(&'r Request) -> Whole<'r>,
+}
 
-/// [`FieldsCheck`] by the input struct `T`.
-#[doc(hidden)]
-pub fn check_fields<T>(request: RawRequest) -> Pin<Box<dyn Future<Output = RawResponse> + Send>>
+type Whole<'r> = Pin<Box<dyn Future<Output = laravel::Result<Option<InvalidInput>>> + Send + 'r>>;
+
+impl FieldsCheck {
+    /// By the input struct `T`.
+    #[doc(hidden)]
+    pub fn of<T>() -> Self
+    where
+        T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
+    {
+        Self {
+            asked: check_fields::<T>,
+            whole: |request| {
+                Box::pin(async move {
+                    match validated::<T>(request).await {
+                        Ok(_) => Ok(None),
+                        Err(ValidationError::Invalid(errors)) => Ok(Some(errors)),
+                        Err(ValidationError::Failed(error)) => Err(error),
+                    }
+                })
+            },
+        }
+    }
+}
+
+/// [`FieldsCheck::asked`] by the input struct `T`.
+fn check_fields<T>(request: RawRequest) -> Pin<Box<dyn Future<Output = RawResponse> + Send>>
 where
     T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
 {
     Box::pin(async move {
-        if request.extensions().get::<WholeForm>().is_some() {
-            let answer = match Request::from_request(request, &()).await {
-                Ok(request) => validated::<T>(&request).await.err(),
-                Err(answer) => return answer.into_response().into_http(),
-            };
-            let mut response = NoContent.into_response().into_http();
-            if let Some(refused) = answer {
-                response.extensions_mut().insert(Refused(Arc::new(refused)));
-            }
-            return response;
-        }
         match ValidRequest::<T>::from_request(request, &()).await {
             Ok(_) => NoContent.into_response().into_http(),
             Err(answer) => answer,
@@ -76,14 +92,6 @@ where
     Err(ValidationError::Invalid(others))
 }
 
-/// Marks a request made by the panel itself, whose every field is checked, and whose errors it reads
-/// from the answer as [`Refused`].
-#[derive(Clone, Copy)]
-struct WholeForm;
-
-#[derive(Clone)]
-struct Refused(Arc<ValidationError>);
-
 /// What a form's fields are checked by before it is sent.
 pub(crate) struct FormCheck {
     pub check: FieldsCheck,
@@ -105,19 +113,6 @@ impl FormCheck {
             fields: fields.iter().filter(may_ask).map(|spec| spec.field.name).collect(),
             morphs: Vec::new(),
             labels: labels_of(fields, names),
-        }
-    }
-
-    /// What the input struct says of every field of `request`; nothing is written.
-    pub(crate) async fn whole(&self, mut request: Request) -> laravel::Result<Option<InvalidInput>> {
-        request.extensions_mut().insert(WholeForm);
-        let mut answer = (self.check)(request.into_http()).await;
-        let refused = answer.extensions_mut().remove::<Refused>();
-        match refused.and_then(|Refused(refused)| Arc::into_inner(refused)) {
-            Some(ValidationError::Invalid(errors)) => Ok(Some(errors)),
-            Some(ValidationError::Failed(error)) => Err(error),
-            None if answer.status().is_success() => Ok(None),
-            None => Err(laravel::abort(answer.status().as_u16())),
         }
     }
 

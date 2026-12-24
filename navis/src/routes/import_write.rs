@@ -7,18 +7,17 @@ use std::time::Instant;
 
 use laravel::axum::body::Body;
 use laravel::axum::extract::Request as RawRequest;
-use laravel::http::Download;
 
 use super::*;
 use crate::action::Notice;
 use crate::format::Formats;
-use crate::import::{self, Held, Unsaved, Written, WrongRow};
+use crate::import::{self, Held, Written};
 
 /// After so many rows in a row that the server itself failed on, the import waits for the user.
 const MOST_FAILING: usize = 10;
 
 /// `GET {panel}/{resource}/_import/{id}/write`: how far the writing has come, and what wasn't saved.
-pub(crate) async fn import_written<U: PanelUser>(
+pub(crate) async fn import_write_page<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Address((slug, id)): Address<(String, String)>,
@@ -67,7 +66,7 @@ pub(crate) async fn import_write<U: PanelUser>(
     let page = state.0.url(&format!("/{slug}/_import/{id}/write"));
     // Whose the file is, before anything is done with it.
     let ready = match ready(&state, &visit, (&slug, &id), &request).await? {
-        Ok(ready) => ready,
+        Ok(ready) => Arc::new(ready),
         Err(elsewhere) => return Ok(elsewhere),
     };
     let held = Held::take(&id);
@@ -80,12 +79,12 @@ pub(crate) async fn import_write<U: PanelUser>(
             return Ok(Redirect::to(page).into_response());
         }
         // Goes on to its end when the user closes the page meanwhile.
-        let (state, visit) = (state.0.clone(), Arc::clone(&visit));
-        let (slug, id) = (slug.clone(), id.clone());
+        let (state, visit, ready) = (state.0.clone(), Arc::clone(&visit), Arc::clone(&ready));
+        let id = id.clone();
         let again = sent.again.is_some();
         laravel::task::spawn(async move {
             let _held = held;
-            portion(&State(state), &visit, (&slug, &id), &parts, again).await
+            portion(&State(state), &visit, &ready, &id, (&parts, again)).await
         })
         .await??;
     }
@@ -96,18 +95,12 @@ pub(crate) async fn import_write<U: PanelUser>(
 }
 
 /// Starts the writing of a file whose check is over: the rows that are wrong stay out of it.
-async fn start(id: &str, ready: &Ready<'_>) -> laravel::Result<bool> {
+async fn start(id: &str, ready: &Ready) -> laravel::Result<bool> {
     let checked = import::checked(id).await?;
-    let rows = &ready.sheet.rows;
-    if checked.done < rows.len() {
+    if checked.done < ready.sheet.rows.len() {
         return Ok(false);
     }
-    let at = |line: u64| rows.iter().position(|row| row.line == line);
-    let wrong = checked.wrong.into_iter();
-    let unsaved: Vec<Unsaved> = wrong
-        .filter_map(|row| Some(Unsaved { at: at(row.line)?, row }))
-        .collect();
-    import::save_unsaved(id, &unsaved).await?;
+    import::save_unsaved(id, &checked.wrong).await?;
     import::save_written(id, &Written::default()).await?;
     Ok(true)
 }
@@ -116,15 +109,12 @@ async fn start(id: &str, ready: &Ready<'_>) -> laravel::Result<bool> {
 async fn portion<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
-    (slug, id): (&str, &str),
-    parts: &Parts,
-    again: bool,
+    ready: &Ready,
+    id: &str,
+    (parts, again): (&Parts, bool),
 ) -> laravel::Result<()> {
     let started = Instant::now();
     let (_, request) = split(RawRequest::from_parts(parts.clone(), Body::empty())).await?;
-    let Ok(ready) = ready(state, visit, (slug, id), &request).await? else {
-        return Ok(());
-    };
     let Some(mut written) = import::written(id).await? else {
         return Ok(());
     };
@@ -137,24 +127,16 @@ async fn portion<U: PanelUser>(
     }
     let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
     let mut unsaved = import::unsaved(id).await?;
-    let unsaved_row = |at: usize, problems: Vec<(String, String)>| Unsaved {
-        at,
-        row: WrongRow {
-            line: all[at].line,
-            name: name_of(&ready, &all[at]).to_owned(),
-            problems,
-        },
-    };
     if written.begun {
         let why =
             text("The server stopped at this row, which may have been saved: look for it before importing it again.");
-        unsaved.push(unsaved_row(written.done, vec![(String::new(), why)]));
+        unsaved.push(ready.wrong(written.done, vec![(String::new(), why)]));
         import::save_unsaved(id, &unsaved).await?;
         written.done += 1;
         written.begun = false;
     }
     let left_out: HashSet<usize> = unsaved.iter().map(|row| row.at).collect();
-    let mut rows = Rows::new(state, visit, &ready, &request).await?;
+    let mut rows = Rows::new(state, visit, ready, &request).await?;
     while written.done < all.len() && written.failing < MOST_FAILING && started.elapsed() < PORTION {
         let at = written.done;
         if !left_out.contains(&at) {
@@ -181,7 +163,7 @@ async fn portion<U: PanelUser>(
                 }
             };
             if !problems.is_empty() {
-                unsaved.push(unsaved_row(at, problems));
+                unsaved.push(ready.wrong(at, problems));
                 import::save_unsaved(id, &unsaved).await?;
             }
         }
@@ -190,13 +172,13 @@ async fn portion<U: PanelUser>(
     }
     import::save_written(id, &written).await?;
     if written.done >= all.len() && state.0.bell {
-        tell(state, visit, &ready, id, unsaved.len()).await;
+        tell(state, visit, ready, id, unsaved.len()).await;
     }
     Ok(())
 }
 
 /// Keeps the news of the end in the bell.
-async fn tell<U: PanelUser>(state: &State, visit: &Visit<U>, ready: &Ready<'_>, id: &str, unsaved: usize) {
+async fn tell<U: PanelUser>(state: &State, visit: &Visit<U>, ready: &Ready, id: &str, unsaved: usize) {
     let info = ready.resource.info();
     let (i18n, lang) = (&state.0.i18n, visit.lang.as_str());
     let notice = Notice::new(i18n.get(lang, "The import is over", &[]))
@@ -215,8 +197,8 @@ async fn tell<U: PanelUser>(state: &State, visit: &Visit<U>, ready: &Ready<'_>, 
     }
 }
 
-fn sum(state: &State, lang: &str, ready: &Ready<'_>, unsaved: usize) -> String {
-    let number = |count: usize| Formats::new(lang).number(count as f64, 0);
+fn sum(state: &State, lang: &str, ready: &Ready, unsaved: usize) -> String {
+    let number = |count: usize| Formats::new(lang).count(count);
     let saved = ready.sheet.rows.len() - unsaved;
     let values = [("saved", number(saved)), ("unsaved", number(unsaved))];
     state.0.i18n.get(lang, "Saved: :saved. Not saved: :unsaved.", &values)
@@ -225,13 +207,14 @@ fn sum(state: &State, lang: &str, ready: &Ready<'_>, unsaved: usize) -> String {
 async fn write_page<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
-    ready: &Ready<'_>,
+    ready: &Ready,
     (id, written): (&str, &Written),
     busy: bool,
 ) -> laravel::Result<Response> {
     let total = ready.sheet.rows.len();
     let finished = written.done >= total;
-    let unsaved = import::unsaved(id).await?;
+    let mut unsaved = import::unsaved(id).await?;
+    unsaved.sort_by_key(|row| row.at);
     let mut data = import_page(state, visit, ready, id);
     data["finished"] = Value::from(finished);
     data["stopped"] = Value::from(!finished && written.failing >= MOST_FAILING);
@@ -243,9 +226,7 @@ async fn write_page<U: PanelUser>(
         "total": total,
     });
     data["sum"] = Value::from(sum(state, &visit.lang, ready, unsaved.len()));
-    let mut rows: Vec<&WrongRow> = unsaved.iter().map(|unsaved| &unsaved.row).collect();
-    rows.sort_by_key(|row| row.line);
-    list_rows(&mut data, visit, &rows);
+    list_rows(&mut data, visit, &unsaved);
     Ok(view("navis::import.write", data).into_response())
 }
 
@@ -275,17 +256,12 @@ pub(crate) async fn import_unsaved<U: PanelUser>(
         .filter(|field| field.control == "password")
         .filter_map(|field| ready.waiting.columns.get(field.name).copied())
         .collect();
-    let mut writer = csv::WriterBuilder::new()
-        .flexible(true)
-        .delimiter(u8::try_from(ready.waiting.separator).unwrap_or(b','))
-        .terminator(csv::Terminator::CRLF)
-        .from_writer("\u{feff}".as_bytes().to_vec());
     let why = state.0.i18n.get(&visit.lang, "What is wrong", &[]);
     let width = ready.sheet.headings.len();
-    let headings = ready.sheet.headings.iter().map(String::as_str);
-    writer.write_record(headings.chain([why.as_str()]))?;
-    for Unsaved { at, row } in &unsaved {
-        let Some(cells) = ready.sheet.rows.get(*at).map(|row| &row.cells) else {
+    let headings = ready.sheet.headings.iter().cloned();
+    let mut records = vec![headings.chain([why]).collect::<Vec<_>>()];
+    for row in &unsaved {
+        let Some(cells) = ready.sheet.rows.get(row.at).map(|row| &row.cells) else {
             continue;
         };
         let cells = (0..width).map(|at| match cells.get(at) {
@@ -297,12 +273,7 @@ pub(crate) async fn import_unsaved<U: PanelUser>(
             field => format!("{field}: {message}"),
         });
         let said = crate::table::export::never_a_formula(&said.collect::<Vec<_>>().join(" "));
-        writer.write_record(cells.chain([said]))?;
+        records.push(cells.chain([said]).collect());
     }
-    let bytes = writer
-        .into_inner()
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    Ok(Download::new(format!("{slug}-unsaved.csv"), bytes)
-        .content_type("text/csv; charset=utf-8")
-        .into_response())
+    csv_file(format!("{slug}-unsaved.csv"), ready.waiting.separator, &records)
 }

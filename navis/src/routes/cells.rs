@@ -47,7 +47,7 @@ pub(crate) async fn cell<U: PanelUser>(
         return Err(laravel::abort(422));
     };
     let change = [(column, value)];
-    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, &change, None).await? else {
+    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, &change, false).await? else {
         return Err(laravel::abort(403));
     };
     let back = back_on(&state, resource, &request, sent.back.as_deref());
@@ -99,9 +99,9 @@ pub(crate) async fn cell<U: PanelUser>(
 /// place, so every rule of the form holds; those columns alone are then written. `None` when the
 /// form hides one of the fields for what the record holds.
 ///
-/// With `moved`, the columns no two records share, the request is of another record's list, and the
-/// values name the record picked: it must be one the form's field offers, and what the record holds
-/// in the fields that wait for that one must still fit.
+/// `moved` when the request is of another record's list, and the values name the record picked: it
+/// must be one the form's field offers, and what the record holds in the fields that wait for that
+/// one must still fit.
 pub(super) async fn save_change<U>(
     state: &State,
     visit: &Visit<U>,
@@ -109,40 +109,40 @@ pub(super) async fn save_change<U>(
     resource: &dyn AnyResource,
     key: &str,
     changes: &[(&'static str, Value)],
-    moved: Option<&[&'static str]>,
+    moved: bool,
 ) -> laravel::Result<Option<Saved>> {
-    let columns: Vec<&'static str> = changes.iter().map(|(column, _)| *column).collect();
-    let (hidden, refused) = match lay_change(
-        state,
-        visit,
-        request,
-        resource,
-        key,
-        changes,
-        (moved.is_some(), moved.unwrap_or_default()),
-    )
-    .await?
-    {
-        Laid::Missing => return Ok(Some(Saved::Missing)),
-        Laid::Ready(hidden, refused) => (hidden, refused),
+    let Some(laid) = lay_change(state, visit, request, resource, key, changes, moved).await? else {
+        return Ok(Some(Saved::Missing));
     };
-    if columns.iter().any(|column| hidden.contains(column)) {
+    let columns: Vec<&'static str> = changes.iter().map(|(column, _)| *column).collect();
+    if columns.iter().any(|column| laid.hidden.contains(column)) {
         return Ok(None);
     }
-    if let Some(errors) = refused {
+    if let Some(errors) = laid.refused {
         return Ok(Some(Saved::Invalid(errors)));
     }
     let removed = crate::resource::Removed {
-        hidden,
+        hidden: laid.hidden,
         ..Default::default()
     };
     let saved = resource.update(request, key, removed, None, visit.seen(state), &columns);
     Ok(Some(saved.await?))
 }
 
-/// Makes `request` the one the record's form would send with `changes` made in it. `unique` are the
-/// columns no two records share, for a request whose address doesn't name the record: those the
-/// changes leave as they are aren't said to be taken by the record itself.
+/// A change laid over what a record's form holds.
+pub(super) struct Laid {
+    /// The fields hidden by what others hold.
+    pub hidden: Vec<&'static str>,
+    /// What is wrong with the values changed, before the input struct reads them.
+    pub refused: Option<InvalidInput>,
+}
+
+/// Makes `request` the one the record's form would send with `changes` made in it; `None` when there
+/// is no such record.
+///
+/// `elsewhere` when the address isn't the record's own. The values it names are then checked against
+/// what their fields offer, and the unique ones it leaves as they are aren't said to be taken: a rule
+/// learns the record to leave alone from the address.
 pub(super) async fn lay_change<U>(
     state: &State,
     visit: &Visit<U>,
@@ -150,18 +150,21 @@ pub(super) async fn lay_change<U>(
     resource: &dyn AnyResource,
     key: &str,
     changes: &[(&'static str, Value)],
-    (picked, unique): (bool, &[&'static str]),
-) -> laravel::Result<Laid> {
+    elsewhere: bool,
+) -> laravel::Result<Option<Laid>> {
     let Some(mut form) = resource.form_of_record(request, key, visit.seen(state)).await? else {
-        return Ok(Laid::Missing);
+        return Ok(None);
     };
-    let changed = |column: &str| changes.iter().find(|(changed, _)| *changed == column);
-    let same = |column: &&'static str| {
-        changed(column).is_none_or(|(_, value)| form.get(*column).is_some_and(|own| plain(own) == plain(value)))
-    };
-    let unchanged: Vec<&'static str> = unique.iter().copied().filter(same).collect();
-    if !unchanged.is_empty() {
-        request.extensions_mut().insert(crate::form::Unchanged(unchanged));
+    if elsewhere {
+        let mut unchanged = resource.unique_columns().await?;
+        unchanged.retain(|column| {
+            let change = changes.iter().find(|(changed, _)| changed == column);
+            change.is_none_or(|(_, value)| {
+                form.get(*column)
+                    .is_some_and(|own| form::text(own) == form::text(value))
+            })
+        });
+        request.extensions_mut().insert(form::Unchanged(unchanged));
     }
     form.extend(
         changes
@@ -182,9 +185,8 @@ pub(super) async fn lay_change<U>(
         .hide(request, &typed, resource, form, reader(state, visit))
         .await?;
     let mut refused = typed.refused();
-    if picked && refused.is_none() {
+    if elsewhere && refused.is_none() {
         let sent = sent_values(request).await?;
-        refused = refused_picks(state, visit, resource, request, &sent, (form, &hidden)).await?;
         // What else the record holds is as it was, offered today or not.
         let waits = resource.waits(request, true)?;
         let concerns = |field: &str| {
@@ -193,34 +195,9 @@ pub(super) async fn lay_change<U>(
                     .iter()
                     .any(|wait| wait.field == field && columns.contains(&wait.other))
         };
-        refused = refused
-            .map(|errors| {
-                let said = errors.errors().iter().filter(|(field, _)| concerns(field));
-                said.flat_map(|(field, messages)| messages.iter().map(move |message| (field, message)))
-                    .fold(InvalidInput::new(), |errors, (field, message)| {
-                        errors.with(field.clone(), message.clone())
-                    })
-            })
-            .filter(|errors| !errors.is_empty());
+        refused = refused_picks(state, visit, resource, request, &sent, (form, &hidden), concerns).await?;
     }
-    Ok(Laid::Ready(hidden, refused))
-}
-
-/// A value as a form sends it, to be compared with another.
-fn plain(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        value => value.to_string(),
-    }
-}
-
-/// What stands in the way of a change laid over what a record's form holds.
-pub(super) enum Laid {
-    /// There is no such record.
-    Missing,
-    /// The fields hidden by what others hold, and what is wrong with the values changed.
-    Ready(Vec<&'static str>, Option<InvalidInput>),
+    Ok(Some(Laid { hidden, refused }))
 }
 
 /// Why a record with one value changed wasn't saved, in the reader's language.
@@ -242,9 +219,8 @@ impl Wrong {
         errors: InvalidInput,
     ) -> laravel::Result<Self> {
         let i18n = &state.0.i18n;
-        let errors = without_withheld(state, &visit.lang, (resource, request), errors)?;
         let labels = resource.field_labels(&reader(state, visit).names());
-        let errors = crate::i18n::relabel(errors, &labels, i18n, &visit.lang);
+        let errors = for_reader(state, &visit.lang, (resource, request), errors, &labels)?;
         let (mut own, mut others, mut in_form) = (Vec::new(), Vec::new(), false);
         for (key, said) in errors.errors() {
             let field = key.split('.').next().unwrap_or(key);

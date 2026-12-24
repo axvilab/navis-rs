@@ -82,7 +82,7 @@ fn rows_of(
 }
 
 /// A single value as a box sends it: a ticked one `1`, an empty one nothing.
-fn text(value: &Value) -> String {
+pub(crate) fn text(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
         Value::Bool(on) => if *on { "1" } else { "0" }.to_owned(),

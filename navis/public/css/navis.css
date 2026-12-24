@@ -746,8 +746,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   background: none;
   cursor: pointer;
 }
-/* The user menu grows within the window, and its list of languages gives way on a short one,
-   so Sign out stays in sight with the list unfolded. */
 /* Importing a file: the file, then its columns. */
 .nv-import { display: grid; gap: calc(var(--gap) * 1.5); max-width: 60rem; }
 .nv-import p { margin: 0; }
@@ -863,6 +861,8 @@ a.nv-bell-title::after { content: ""; position: absolute; inset: 0; }
 .nv-bell-all { display: block; padding: calc(var(--px) * 0.75); border-top: 1px solid var(--nv-line); color: var(--nv-muted); text-align: center; text-decoration: none; }
 .nv-bell-all:hover { background: var(--nv-surface-2); color: inherit; }
 .nv-bell-page { margin-bottom: var(--gap); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.25); background: var(--nv-surface); overflow: hidden; }
+/* The user menu grows within the window, and its list of languages gives way on a short one,
+   so Sign out stays in sight with the list unfolded. */
 .nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; --nv-dd-max-height: calc(100vh - 5rem); }
 .nv-user-menu .nv-languages { max-height: max(calc(var(--h) * 2), min(calc(var(--h) * 0.92 * 5.5), 11rem, calc(100vh - 24rem))); }
 
@@ -947,6 +947,7 @@ a.nv-bell-title::after { content: ""; position: absolute; inset: 0; }
 @media (max-width: 75rem) {
   .nv-table-header-start > .nv-search-form { flex-basis: 11rem; }
 }
+.nv-table-header-start:has(> * [data-views-button]) > .nv-search-form { flex: 1 1 10rem; max-width: 17rem; }
 /* On a narrow window the search shares its row with every button, which are icons there, and the
    filters set go under them. */
 @media (max-width: 48rem) {
@@ -1486,6 +1487,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 }
 /* Under the top bar, clear of the search and the user's menu. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
+.nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
+.nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
+.nv-notifications[data-position$="-center"] { left: 50%; transform: translateX(-50%); }
 /* In the corner at the end it's over the top bar: under it are the buttons of the page's header. It's
    as wide as what it says, so a short word leaves the search free. */
 .nv-notifications[data-position="top-end"] { top: 0; padding-block: var(--nv-space-4); justify-items: end; }
@@ -1500,9 +1504,6 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-position^="bottom"] {
   bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
 }
-.nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
-.nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
-.nv-notifications[data-position$="-center"] { left: 50%; transform: translateX(-50%); }
 
 .nv-notification {
   display: flex;
@@ -3962,7 +3963,8 @@ summary.nv-row-action::marker { content: ""; }
   align-items: center;
   gap: var(--nv-space-4) var(--nv-space-7);
   padding: var(--nv-space-5) var(--gap);
-  border-bottom: 1px solid var(--nv-line);
+  /* A line that adds no height. */
+  box-shadow: inset 0 -1px var(--nv-line);
   background: var(--nv-surface-2);
 }
 .nv-bulk[hidden] { display: none; }
@@ -3987,6 +3989,8 @@ tr:has([data-select-row]:checked) > td { background: color-mix(in oklab, var(--n
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
    box, not stretching the page on phones. */
 .nv-table-scroll { position: relative; }
+/* Ticked, a box has another baseline, and the row's height would change with it. */
+.nv-select-cell > .nv-checkbox { vertical-align: middle; }
 /* The row actions stay in sight when a wide table scrolls sideways: their column keeps to the
    table's end, on the row's own background, with a soft edge while there is more to scroll. */
 .nv-table [data-trailing] { position: sticky; inset-inline-end: 0; z-index: 1; background-color: var(--nv-surface); }

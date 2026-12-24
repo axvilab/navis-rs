@@ -13,8 +13,8 @@ use laravel::validation::{ValidatesRequest, ValidationError};
 use serde::de::DeserializeOwned;
 
 use super::{Boxed, Done, Filled, Read, Values, WithInput};
+use crate::form::FieldsCheck;
 use crate::form::probe::Field;
-use crate::form::{FieldsCheck, check_fields};
 use crate::page::ErasedPage;
 use crate::parent::Need;
 use crate::state::{Extract, InBulkAction, InFieldAction, InRowAction, extract};
@@ -48,7 +48,7 @@ impl Asked {
                     }
                 })
             }),
-            check: check_fields::<T>,
+            check: FieldsCheck::of::<T>(),
         }
     }
 }

@@ -37,7 +37,7 @@
       {{ nv.input(name="name", id=own_id ~ "view-name", value=open.name, maxlength=views.longest, autocomplete="off", attrs={"aria-label": __("Name of this view")}) }}
       <div class="nv-views-line">
         {{ nv.button(label=__("Rename"), type="submit", size="sm", variant="outlined", color="gray", attrs={"name": "_do", "value": "rename"}) }}
-        {{ nv.button(label=__("Delete"), type="submit", size="sm", variant="outlined", color="danger", confirm=__("Delete :name?", name=open.name), confirm_label=__("Delete"), attrs={"name": "_do", "value": "delete"}) }}
+        {{ nv.button(label=__("Delete"), type="submit", size="sm", variant="outlined", color="danger", confirm=__("Delete :title?", title=open.name), confirm_label=__("Delete"), attrs={"name": "_do", "value": "delete"}) }}
       </div>
     </form>
   </details>

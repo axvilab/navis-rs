@@ -1503,9 +1503,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                             route.get("/_import/example", routes::import_example::<U>);
                             route.get("/_import/{id}", routes::import_columns::<U>);
                             route.post("/_import/{id}", routes::import_choose::<U>);
-                            route.get("/_import/{id}/check", routes::import_checked::<U>);
+                            route.get("/_import/{id}/check", routes::import_check_page::<U>);
                             route.post("/_import/{id}/check", routes::import_check::<U>);
-                            route.get("/_import/{id}/write", routes::import_written::<U>);
+                            route.get("/_import/{id}/write", routes::import_write_page::<U>);
                             route.post("/_import/{id}/write", routes::import_write::<U>);
                             route.get("/_import/{id}/unsaved", routes::import_unsaved::<U>);
                             route.get("/export", routes::export::<U>);

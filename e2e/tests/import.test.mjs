@@ -118,13 +118,13 @@ it('a date that reads two ways is asked about', { allow: /^422 / }, async on => 
 
 it('a long file is checked in portions by itself', async on => {
   const { page, until } = on
-  const rows = Array.from({ length: 2500 }, (_, at) => `L-${at},rope,${at % 100},5`)
+  const rows = Array.from({ length: 8000 }, (_, at) => `L-${at},rope,${at % 100},5`)
   let portions = 0
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/check')) portions += 1 })
   await toCheck(on, 'entries', `Number,Kind,Quantity,Amount cents\n${rows.join('\n')}\nL-last,rope,100,5\n`)
   await page.waitForFunction(() => document.querySelector('.nv-import-wrong'), { timeout: 40000 })
   assert.ok(portions > 1, `${portions} portions`)
-  await until(() => document.querySelector('.nv-callout').innerText.includes('Ready to import: 2,500. To fix: 1.'))
+  await until(() => document.querySelector('.nv-callout').innerText.includes('Ready to import: 8,000. To fix: 1.'))
 })
 
 it('the rows are checked without the script', { script: false }, async ({ page, open }) => {

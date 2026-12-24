@@ -112,10 +112,11 @@ impl Resource for Trips {
 
     fn actions(actions: Actions<Trip>) -> Actions<Trip> {
         actions.bulk(Action::new("Sail").run_many(async |trips: Vec<Trip>| {
-            // A few jobs for each, so the bar is seen moving.
-            let legs = trips
-                .iter()
-                .flat_map(|trip| (0..4).map(move |leg| Leg { trip: trip.id, leg }));
+            // A few jobs for each, so the bar is seen moving, and enough of South's to stop it on the way.
+            let legs = trips.iter().flat_map(|trip| {
+                let legs = if trip.name == "South" { 40 } else { 4 };
+                (0..legs).map(move |leg| Leg { trip: trip.id, leg })
+            });
             let batch = queue::batch(legs).allow_failures().await?;
             Ok(Done::notice(
                 Notice::new("Sailing")

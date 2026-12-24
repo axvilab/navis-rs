@@ -514,11 +514,9 @@ pub trait SubmitHandler<Args>: Send + 'static {
         request: &'a laravel::http::Request,
     ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
 
-    /// Checks the input only, for a Precognition request.
+    /// What checks the input only.
     #[doc(hidden)]
-    fn check(
-        request: laravel::axum::extract::Request,
-    ) -> Pin<Box<dyn Future<Output = laravel::axum::response::Response> + Send>>;
+    fn check() -> crate::form::FieldsCheck;
 }
 
 /// `SubmitHandler` for functions of so many extractors before the input, as the framework's
@@ -547,8 +545,8 @@ macro_rules! submit_handler {
                 })
             }
 
-            fn check(request: laravel::axum::extract::Request) -> Pin<Box<dyn Future<Output = laravel::axum::response::Response> + Send>> {
-                crate::form::check_fields::<T>(request)
+            fn check() -> crate::form::FieldsCheck {
+                crate::form::FieldsCheck::of::<T>()
             }
         }
     };

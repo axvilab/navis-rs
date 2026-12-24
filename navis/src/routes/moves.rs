@@ -163,14 +163,13 @@ async fn move_all<U>(
             Move::Detach => (column, Value::Null),
         })
         .collect();
-    let unique = child.unique_columns().await?;
     // Each record is saved from what its own form holds, with nothing left of the one before.
     let untouched = request.extensions_mut().clone();
     let mut keys = Vec::with_capacity(records.len());
     for record in &records {
         let key = child.line_key(record);
         *request.extensions_mut() = untouched.clone();
-        let saved = save_change(state, visit, request, child, &key, &change, Some(&unique)).await?;
+        let saved = save_change(state, visit, request, child, &key, &change, true).await?;
         match saved {
             Some(Saved::Done(..)) => {}
             Some(Saved::Invalid(errors)) => {

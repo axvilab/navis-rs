@@ -236,6 +236,11 @@ impl ListState {
         Self { page, ..self.clone() }
     }
 
+    /// The state the address `url` of a table asks for.
+    pub(crate) fn from_address(url: &str) -> Self {
+        Self::from_query(url.split_once('?').map_or("", |(_, query)| query))
+    }
+
     /// The state a table's address asks for, from its query string.
     pub(crate) fn from_query(query: &str) -> Self {
         let mut params = ListParams {

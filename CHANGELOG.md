@@ -12,16 +12,19 @@ All notable changes to Navis are written down here. The format follows
   separator and columns are found and can be changed, every row is checked before anything is written, and the rows not
   saved come back as a file that says why. `Import::new().match_by(Product::sku)` changes the records there are, and
   `.update_only()` adds none.
+- `Panel::saved_views()`: a list with its tab, search, filters, order, groups, page size and columns saved under a name
+  and opened again with one click. Each user has their own. Needs a migration with `navis::views_table!();`;
+  `Table::without_saved_views()` leaves out one list.
 
 ### Changed
 
 - While rows are selected, what is done with them stands in the place of the list's search and buttons, so the rows
   don't move as one is selected and "Export" there is the only one, of the selected. A button clears the selection.
 - A notice at the top end pops up beside the bell and the user's menu, not over them.
-- A field that offers what fits another is left empty when its choice no longer fits. The browser showed the first
-  option there, and a save kept it.
+- A select whose value isn't among its options any more is left empty. The browser showed the first option there, and a
+  save kept it.
 - A select that searches on the server finds what is typed right after a click on it. Its list could stay empty.
-  Left with Escape, it no longer opens again when a late answer comes.
+  Left with Escape, a list no longer opens again by itself.
 - The theme and the density chosen are kept also when the user leaves the page at once.
 - A record whose input struct has a `unique(..)` rule is attached to a has-many's list and detached from it. Its own
   value was said to be taken.

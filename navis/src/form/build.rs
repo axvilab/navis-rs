@@ -255,10 +255,6 @@ impl<M: Model> FormSpec<M> {
     }
 
     /// The fields that pick a related record.
-    pub(crate) fn has_field(&self, name: &str) -> bool {
-        self.fields.iter().any(|spec| spec.field.name == name)
-    }
-
     pub(crate) fn picker_fields(&self) -> Vec<&'static str> {
         self.fields
             .iter()

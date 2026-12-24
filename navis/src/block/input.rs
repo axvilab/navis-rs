@@ -129,7 +129,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
             form.run = Some(std::sync::Arc::new(move |parts, request| {
                 handler.clone().call(parts, request)
             }));
-            form.check = Some(F::check);
+            form.check = Some(F::check());
             form.key = Some(key);
         })
         .at()

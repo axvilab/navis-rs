@@ -138,8 +138,6 @@ NavisParts.push(function selects(nv) {
             found[query] = found[query] || {};
             options.forEach(function (option) { found[query][option.value] = true; });
             callback(options);
-            // An answer that comes after Escape doesn't open the list again.
-            if (self.leftClosed) self.close(false);
           })
           .catch(function () { callback(); });
       },
@@ -228,11 +226,14 @@ NavisParts.push(function selects(nv) {
         no_more_results: function () { return null; },
       },
     }, remote, compact));
-    if (pickUrl) {
-      ts.wrapper.addEventListener("keydown", function (event) { ts.leftClosed = event.key === "Escape"; }, true);
-      ts.wrapper.addEventListener("mousedown", function () { ts.leftClosed = false; }, true);
-      ts.on("focus", function () { ts.leftClosed = false; });
-    }
+    // Left with Escape, the list stays closed until the user turns to it again: the library opens it
+    // when an answer comes, and a moment after an option is picked.
+    var open = ts.open;
+    var leftClosed = false;
+    ts.open = function () { if (!leftClosed) open.call(ts); };
+    ts.wrapper.addEventListener("keydown", function (event) { leftClosed = event.key === "Escape"; }, true);
+    ts.wrapper.addEventListener("mousedown", function () { leftClosed = false; }, true);
+    ts.on("blur", function () { leftClosed = false; });
     if (compact.plugins) foldChips(ts, chipValues, select.dataset.moreLabel || "");
     if (focused) focusClosed(ts);
     classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
