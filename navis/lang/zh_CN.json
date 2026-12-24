@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "正在等待队列进程",
     "Stop": "停止",
     "Stop this?": "要停止吗？",
-    "What is done stays done; the rest won't run.": "已完成的保留，其余的不再执行。"
+    "What is done stays done; the rest won't run.": "已完成的保留，其余的不再执行。",
+    "Notifications": "通知",
+    "All notifications": "所有通知",
+    "Mark all as read": "全部标为已读",
+    "Mark as read": "标为已读",
+    "No notifications yet": "暂无通知",
+    "Older": "更早"
 }

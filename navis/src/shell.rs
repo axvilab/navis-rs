@@ -291,6 +291,8 @@ pub(crate) struct Visitor<'a, U> {
     pub badges: &'a BTreeMap<String, Value>,
     /// The application's own entries of the menu and of the user menu that the user gets.
     pub items: &'a Items,
+    /// How many of the notices kept for the user aren't read.
+    pub unread: u64,
 }
 
 impl<'a, U> Visitor<'a, U> {
@@ -306,6 +308,7 @@ impl<'a, U> Visitor<'a, U> {
             followed: &[],
             badges: const { &BTreeMap::new() },
             items: const { &Items::NONE },
+            unread: 0,
         }
     }
 }
@@ -513,6 +516,16 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     });
     // Unless the panel says where notices pop up, a narrow window shows them at its foot.
     context["notices_at_foot"] = Value::from(settings.notice_position.is_none());
+    // The bell of the top bar, when the panel has one.
+    context["bell"] = match user {
+        Some(_) if settings.bell => json!({
+            "url": url("/_notices"),
+            "count_url": url("/_notices/count"),
+            "latest_url": url("/_notices/latest"),
+            "unread": visitor.unread,
+        }),
+        _ => Value::Null,
+    };
     // How many of a field's picked records show before "+N".
     context["chip_values"] = Value::from(settings.chip_values);
     // The search in the top bar: where it asks, and after how long a pause in typing.

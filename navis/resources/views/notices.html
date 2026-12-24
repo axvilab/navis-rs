@@ -1,0 +1,10 @@
+{#- All the notices kept for the user, a page at a time. -#}
+{% extends "navis::page" %}
+{% import "navis::components" as nv %}
+{% block page %}
+<div class="nv-bell-page">
+  {% if unread %}<div class="nv-bell-header">{% include "navis::partials.bell-read-all" %}</div>{% endif %}
+  {% include "navis::partials.bell-items" %}
+</div>
+{% if older %}{{ nv.button(label=__("Older"), href=older, variant="outlined", color="gray") }}{% endif %}
+{% endblock page %}

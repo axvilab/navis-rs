@@ -2014,6 +2014,33 @@ mod notice_guide {
     }
 }
 
+/// The bell, from `docs/pages.md`.
+#[allow(dead_code, reason = "the guide's examples, checked by the compiler")]
+mod bell_guide {
+    use navis::{Notice, Panel};
+
+    use super::shop::{Order, Orders};
+    use crate::support::User;
+
+    mod table {
+        navis::notices_table!();
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new().bell()
+    }
+
+    async fn tell(order: Order, managers: Vec<User>) -> laravel::Result<()> {
+        let notice = Notice::new("New order")
+            .body(&order.number)
+            .link("Open", navis::url::record::<Orders>(&order));
+        for manager in &managers {
+            notice.keep_for(manager).await?;
+        }
+        Ok(())
+    }
+}
+
 /// The user's account, from `docs/account.md`: a user type of its own, which verifies its email.
 mod account_guide {
     use laravel::auth::{Authenticatable, EmailVerification, MustVerifyEmail, RememberToken};

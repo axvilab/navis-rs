@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "En attente d’un worker de file",
     "Stop": "Arrêter",
     "Stop this?": "Arrêter ceci ?",
-    "What is done stays done; the rest won't run.": "Ce qui est fait reste fait ; le reste ne sera pas exécuté."
+    "What is done stays done; the rest won't run.": "Ce qui est fait reste fait ; le reste ne sera pas exécuté.",
+    "Notifications": "Notifications",
+    "All notifications": "Toutes les notifications",
+    "Mark all as read": "Tout marquer comme lu",
+    "Mark as read": "Marquer comme lue",
+    "No notifications yet": "Aucune notification pour l’instant",
+    "Older": "Plus anciennes"
 }

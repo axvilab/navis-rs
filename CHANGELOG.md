@@ -6,6 +6,12 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A bell in the top bar with the notices kept for each user: `.bell()` on the panel, a migration with
+  `navis::notices_table!();`, and `Notice::new(..).keep_for(&user).await?` from anywhere, a queued job
+  too. It shows how many aren't read, the latest ones, and a page of all of them.
+
 ### Changed
 
 - Notices pop up in the top corner at the end, on the right in English, not in the middle over the list's search.

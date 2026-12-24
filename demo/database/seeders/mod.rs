@@ -2,6 +2,7 @@ use laravel::db::seeder;
 use laravel::model::{MorphType, create, joined, update};
 use laravel::storage;
 use laravel::time::civil::date;
+use navis::{Color, Icon, Notice};
 
 use crate::models::{
     Address, Category, Collection, Customer, Note, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
@@ -18,7 +19,8 @@ pub async fn demo() -> laravel::Result<()> {
     addresses().await?;
     order_lines().await?;
     wishlists().await?;
-    notes().await
+    notes().await?;
+    notices().await
 }
 
 /// An admin who may enter the panel, one who doesn't see what the products cost the shop, a
@@ -349,4 +351,33 @@ async fn notes() -> laravel::Result<()> {
         }
     }
     Ok(())
+}
+
+/// What waits in the demo admin's bell.
+async fn notices() -> laravel::Result<()> {
+    let Some(admin) = User::query().filter(User::email.eq("demo@example.com")).first().await? else {
+        return Ok(());
+    };
+    if laravel::db::table("navis_notices").count().await? > 0 {
+        return Ok(());
+    }
+    let orders = Order::query().order_by(Order::id.desc()).limit(2).get().await?;
+    for order in orders.iter().rev() {
+        Notice::new(format!("New order {}", order.number))
+            .color(Color::Info)
+            .icon(Icon::ShoppingCart)
+            .link("Open", format!("/admin/orders/{}", order.id))
+            .keep_for(&admin)
+            .await?;
+    }
+    Notice::new("Three products are running low")
+        .color(Color::Warning)
+        .body("Fewer than five of each are left in stock.")
+        .link("Open", "/admin/products")
+        .keep_for(&admin)
+        .await?;
+    Notice::new("Welcome aboard")
+        .body("Notifications kept for you wait here until you read them.")
+        .keep_for(&admin)
+        .await
 }

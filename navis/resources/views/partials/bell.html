@@ -1,0 +1,14 @@
+{#- The bell beside the user menu: how many notices aren't read, and the latest of them, which the
+    script asks for as it opens. Without the script it opens on the link to all of them. -#}
+<div class="nv-bell" data-bell data-count-url="{{ bell.count_url }}" data-latest-url="{{ bell.latest_url }}">
+<details class="nv-dd" data-dropdown data-placement="bottom-end">
+  <summary class="nv-dd-trigger nv-bell-button" data-dropdown-trigger>
+    {{- svg_icon(name="bell") }}<span class="nv-visually-hidden">{{ __("Notifications", lang=lang) }}</span>
+    <span class="nv-bell-count" data-bell-count{% if not bell.unread %} hidden{% endif %}>{{ "99+" if bell.unread > 99 else bell.unread }}</span>
+  </summary>
+  <div class="nv-dd-panel nv-bell-panel" data-dropdown-panel role="dialog" aria-label="{{ __("Notifications", lang=lang) }}" tabindex="-1">
+    <div data-bell-latest></div>
+    <a class="nv-bell-all" href="{{ bell.url }}">{{ __("All notifications", lang=lang) }}</a>
+  </div>
+</details>
+</div>

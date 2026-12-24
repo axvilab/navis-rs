@@ -379,5 +379,11 @@
     "Waiting for a queue worker": "キューワーカーを待っています",
     "Stop": "停止",
     "Stop this?": "停止しますか？",
-    "What is done stays done; the rest won't run.": "完了した分はそのまま残り、残りは実行されません。"
+    "What is done stays done; the rest won't run.": "完了した分はそのまま残り、残りは実行されません。",
+    "Notifications": "通知",
+    "All notifications": "すべての通知",
+    "Mark all as read": "すべて既読にする",
+    "Mark as read": "既読にする",
+    "No notifications yet": "通知はまだありません",
+    "Older": "以前の通知"
 }
