@@ -1080,7 +1080,7 @@ summary.nv-filter-item::marker { content: ""; }
 
 /* The list a page is about needs no card: it lies on the page's own sheet. */
 #nv-list > .nv-table-card { --nv-surface: var(--nv-canvas); border: 0; border-radius: 0; background: none; box-shadow: none; }
-#nv-list > .nv-table-card > .nv-table-header { padding: 0 0 var(--gap); border-bottom: 0; }
+#nv-list > .nv-table-card > .nv-table-top > .nv-table-header { padding: 0 0 var(--gap); border-bottom: 0; }
 #nv-list > .nv-table-card > .nv-list-tabs { margin-bottom: var(--gap); padding-inline: 0; }
 #nv-list > .nv-table-card > .nv-pagination { padding-inline: 0; }
 /* The card does not clip, so menus can spill out of it; its parts keep the corners. */
@@ -3909,6 +3909,15 @@ summary.nv-row-action::marker { content: ""; }
 .nv-bulk[hidden] { display: none; }
 /* Nothing selected, nothing to do: without the script too. */
 .nv-list:not(:has([data-select-row]:checked)) .nv-bulk { display: none; }
+/* In the place of the search and the buttons over the list, so no row moves as one is selected. */
+.nv-table-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+.nv-table-top > * { grid-area: 1 / 1; }
+.nv-list:has([data-select-row]:checked) .nv-table-top > .nv-table-header { visibility: hidden; }
+.nv-bulk-clear { margin-inline-start: auto; }
+@media (max-width: 48rem) {
+  .nv-bulk { position: relative; row-gap: var(--nv-space-3); padding-block: var(--nv-space-4); }
+  .nv-bulk-clear { position: absolute; top: var(--nv-space-2); inset-inline-end: var(--nv-space-2); }
+}
 .nv-bulk-count { font-weight: 600; }
 .nv-bulk .nv-choice { align-items: center; }
 .nv-bulk-limit { color: var(--nv-muted); }

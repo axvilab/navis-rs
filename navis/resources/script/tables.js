@@ -431,6 +431,12 @@ NavisParts.push(function tables(nv) {
     }
     syncBulk(list);
   });
+  // "Clear selection" is the form's own reset, which takes the marks off after this event.
+  document.addEventListener("reset", function (event) {
+    if (!event.target.matches("[data-bulk]")) return;
+    var list = event.target.closest(".nv-list");
+    setTimeout(function () { syncBulk(list); }, 0);
+  });
   function syncAllBulk() {
     document.querySelectorAll(".nv-list").forEach(syncBulk);
   }
