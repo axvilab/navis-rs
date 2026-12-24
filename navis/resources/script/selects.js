@@ -115,6 +115,13 @@ NavisParts.push(function selects(nv) {
       firstUrl: function (query) { return pickPage(query); },
       load: function (query, callback) {
         var self = this;
+        // The first page, asked for as the box takes the focus, may come after the words typed
+        // at once and take their turn: they are asked for instead.
+        if (query !== self.lastValue) {
+          callback();
+          self.load(self.lastValue);
+          return;
+        }
         nv.panelFetch(select, self.getUrl(query), {})
           .then(function (response) {
             if (!response.ok) return "";
