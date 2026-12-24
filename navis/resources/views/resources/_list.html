@@ -29,6 +29,9 @@
     </nav>
     {%- endif %}
     {%- set related_tools = related is defined and related and (related.attach or related.create) %}
+    {#- What is done with the list, and in its place, while rows are selected, what is done with them:
+        the rows stay where they are. -#}
+    <div class="nv-table-top">
     {% if table.searchable or table.manager or table.filters or table.grouping or table.export_url or related_tools %}
     <div class="nv-table-header">
       {#- What narrows the list, from where its rows start: the search, the filters set and the
@@ -122,8 +125,10 @@
         {{ nv.button(label=__("Export"), icon="download", color="gray", variant="outlined", size="sm", type="submit", loading=false, attrs={"formaction": table.export_selected_url, "data-download": ""}) }}
         {%- endif %}
       </div>
+      {{ nv.button(label=__("Clear selection"), icon="x", variant="ghost", color="gray", size="sm", type="reset", loading=false, label_hidden=true, class="nv-bulk-clear") }}
     </form>
     {%- endif %}
+    </div>
     {%- if table.has_actions %}
     {#- The rows' action buttons belong to this form: each sends its row's key to its action. -#}
     <form id="{{ own_id }}row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>

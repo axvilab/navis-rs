@@ -6,6 +6,11 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- While rows are selected, what is done with them stands in the place of the list's search and buttons, so the rows
+  don't move as one is selected and "Export" there is the only one, of the selected. A button clears the selection.
+
 ## [0.12.2] - 2026-12-24
 
 ### Added
