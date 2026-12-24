@@ -113,3 +113,77 @@ it('rows are gathered by a column', async ({ page, open, click, until }) => {
   await until(() => location.search.includes('group=kind'))
   assert.match(await page.$eval('tbody', body => body.innerText), /Anchor/)
 })
+
+const others = '/admin/tabbed-entries'
+const cell = (row, name) => `tbody tr:has([value="${row}"]) td[data-col=${name}]`
+
+it('a cell is left as it was with Escape, and says what is wrong with it', { allow: /^422 / }, async ({ page, open, click, until }) => {
+  await open(others)
+  const field = `${cell(30, 'number')} [data-cell-form] input[name=value]`
+  await click(`${cell(30, 'number')} [data-cell-focus]`)
+  await page.waitForSelector(field, { visible: true })
+  await page.keyboard.type('Else')
+  await page.keyboard.press('Escape')
+  await until(field => !document.querySelector(field), field)
+  assert.match(await page.$eval(cell(30, 'number'), one => one.innerText), /E-030/)
+  await click(`${cell(30, 'number')} [data-cell-focus]`)
+  await page.waitForSelector(field, { visible: true })
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Enter')
+  await until(row => document.querySelector(row).querySelector('[data-cell-error]')?.innerText || document.querySelector(row).querySelector('input:invalid'), cell(30, 'number'))
+})
+
+it('a choice and a switch are changed in their cells', async ({ page, open, click, until }) => {
+  await open(others)
+  await click(`${cell(31, 'kind')} [data-cell-focus]`)
+  await page.waitForSelector(`${cell(31, 'kind')} select[name=value]`)
+  await page.select(`${cell(31, 'kind')} select[name=value]`, 'anchor')
+  await until(row => document.querySelector(row).innerText.includes('Anchor') && !document.querySelector(row).querySelector('select'), cell(31, 'kind'))
+  const paid = () => page.$eval(`${cell(31, 'is_paid')} [data-cell-focus]`, one => one.getAttribute('aria-checked') || one.getAttribute('aria-pressed'))
+  const before = await paid()
+  const saved = page.waitForResponse(answer => answer.url().includes('/_cells/is_paid'))
+  await click(`${cell(31, 'is_paid')} [data-cell-focus]`)
+  await saved
+  await page.reload()
+  assert.notEqual(await paid(), before)
+  assert.match(await page.$eval(cell(31, 'kind'), one => one.innerText), /Anchor/)
+})
+
+it('columns are put in another order from the keyboard and with the mouse', async ({ page, open, click, until }) => {
+  await open(others)
+  const columns = '[data-dropdown]:has([data-column-manager]) summary'
+  const order = () => page.$$eval('thead th[data-col]', heads => heads.map(head => head.dataset.col))
+  const ordered = wanted => [wanted => [...document.querySelectorAll('thead th[data-col]')].map(head => head.dataset.col).join() === wanted, wanted]
+  assert.deepEqual(await order(), ['number', 'kind', 'is_paid'])
+  await click(columns)
+  let saved = page.waitForResponse(answer => answer.url().includes('/columns/'))
+  await page.focus('[data-column-move=down][value="c:number"]')
+  await page.keyboard.press('Enter')
+  await until(...ordered('kind,number,is_paid'))
+  await saved
+  await page.reload()
+  assert.deepEqual(await order(), ['kind', 'number', 'is_paid'])
+
+  await click(columns)
+  await until(() => !document.getAnimations().length)
+  const middle = name => page.$eval(`[data-manager-item]:has([value="c:${name}"]) .nv-columns-drag`, grip => {
+    const box = grip.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  const [from, to] = [await middle('is_paid'), await middle('kind')]
+  saved = page.waitForResponse(answer => answer.url().includes('/columns/'))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x, from.y - 8, { steps: 3 })
+  await page.mouse.move(to.x, to.y - 4, { steps: 8 })
+  await page.mouse.up()
+  await until(...ordered('is_paid,kind,number'))
+  await saved
+})
+
+it('a value is copied from its cell', async ({ page, open, click, until }) => {
+  await page.browserContext().overridePermissions(process.env.E2E_URL, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+  await open(list)
+  await click('tbody tr td[data-col=number] [data-copy]')
+  await until(() => document.querySelector('[data-copy-feedback], .is-copied'))
+})

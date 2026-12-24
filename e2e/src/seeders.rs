@@ -4,6 +4,7 @@ use laravel::time::civil::date;
 
 use crate::fields::{Harbor, Kind};
 use crate::rows::Entry;
+use crate::trips::{Boat, Engine, Trip};
 use crate::user::User;
 use crate::work::Task;
 
@@ -19,6 +20,16 @@ pub async fn everything() -> laravel::Result<()> {
     for name in ["Gdansk", "Odesa", "Rotterdam"] {
         create!(Harbor { name }).await?;
     }
+    for name in ["North", "South"] {
+        create!(Trip {
+            name,
+            harbor_id: 1,
+            boat: Boat::Canoe,
+            engine: Engine::Paddle,
+            is_long: false
+        })
+        .await?;
+    }
     // One set of tasks for each test that changes them.
     for (at, title) in (1..).zip([
         "Paint", "Weld", "Sweep", "Load", "Moor", "Splice", "Oil", "Scrub", "Sew", "Tar",
@@ -31,6 +42,13 @@ pub async fn everything() -> laravel::Result<()> {
         })
         .await?;
     }
+    create!(Task {
+        title: "Patch",
+        is_done: false,
+        position: Some(11),
+        harbor_id: 2
+    })
+    .await?;
     let kinds = [Kind::Rope, Kind::Anchor, Kind::Compass];
     for (at, kind) in (1..=45_i32).zip(kinds.into_iter().cycle()) {
         create!(Entry {

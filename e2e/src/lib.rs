@@ -5,5 +5,7 @@ pub mod app;
 pub mod fields;
 pub mod rows;
 pub mod seeders;
+pub mod today;
+pub mod trips;
 pub mod user;
 pub mod work;

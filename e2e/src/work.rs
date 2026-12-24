@@ -124,6 +124,18 @@ impl Resource for TabbedEntries {
     type Model = Entry;
     const SLUG: Option<&'static str> = Some("tabbed-entries");
 
+    fn table(table: Table<Entry>) -> Table<Entry> {
+        table
+            .column(Entry::number)
+            .editable()
+            .searchable()
+            .column(Entry::kind)
+            .editable()
+            .column(Entry::is_paid)
+            .editable()
+            .reorderable_columns()
+    }
+
     fn form(form: Form<Entry>) -> Form<Entry, impl Complete> {
         form.tab("What")
             .field(Entry::number)
