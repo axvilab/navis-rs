@@ -390,3 +390,120 @@ async fn a_date_that_reads_two_ways_is_asked_about() -> laravel::Result<()> {
         .assert_redirect();
     Ok(())
 }
+
+async fn names(app: &Application) -> laravel::Result<Vec<String>> {
+    app.scope(async || {
+        let products = Product::query().order_by(Product::id).get().await?;
+        Ok(products.into_iter().map(|product| product.name).collect())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn good_rows_are_saved_once_and_the_rest_come_back_as_a_file() -> laravel::Result<()> {
+    let (app, _disk, admin, other) = shop().await?;
+    let before = names(&app).await?.len();
+    let text = "Name,SKU,Price cents,Status\nRope,W-1,1200,draft\n=Bad,W-2,many,draft\nHook,W-3,-7,draft\n";
+    let page = sent(&app, &admin, text).await;
+    let write = format!("{page}/write");
+    // Not before the check is over.
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[]))
+        .await
+        .assert_redirect();
+    app.post(&write)
+        .acting_as(&admin)
+        .form([("_start", "1")])
+        .await
+        .assert_redirect();
+    assert_eq!(names(&app).await?.len(), before);
+    app.post(format!("{page}/check"))
+        .acting_as(&admin)
+        .await
+        .assert_see("Import rows: 2");
+    app.post(&write)
+        .acting_as(&other)
+        .form([("_start", "1")])
+        .await
+        .assert_not_found();
+
+    app.post(&write)
+        .acting_as(&admin)
+        .form([("_start", "1")])
+        .await
+        .assert_redirect();
+    app.get(&write)
+        .acting_as(&admin)
+        .await
+        .assert_see("hx-trigger=\"load\"");
+    for _ in 0..2 {
+        // Asked for again, nothing is written again.
+        app.post(&write)
+            .acting_as(&admin)
+            .form([("_token", "of the page")])
+            .await
+            .assert_ok()
+            .assert_see("The import is over")
+            .assert_see("Saved: 2. Not saved: 1.")
+            .assert_dont_see("hx-trigger=\"load\"");
+    }
+    let saved = names(&app).await?;
+    assert_eq!(saved[before..], ["Rope", "Hook"]);
+
+    // Its other pages lead here, so it isn't started anew.
+    for other_page in [page.clone(), format!("{page}/check")] {
+        let answer = app.get(&other_page).acting_as(&admin).await;
+        assert_eq!(answer.header("location").map(|to| to.ends_with("/write")), Some(true));
+    }
+    app.post(&write)
+        .acting_as(&admin)
+        .form([("_start", "1")])
+        .await
+        .assert_ok();
+    assert_eq!(names(&app).await?.len(), before + 2);
+
+    let file = app.get(format!("{page}/unsaved")).acting_as(&admin).await.text();
+    assert_eq!(
+        file.trim_start_matches('\u{feff}'),
+        "Name,SKU,Price cents,Status,What is wrong\r\n'=Bad,W-2,many,draft,Price cents: “many” isn't a number.\r\n"
+    );
+    app.get(format!("{page}/unsaved"))
+        .acting_as(&other)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_row_the_server_stopped_at_isn_t_written_again() -> laravel::Result<()> {
+    let (app, disk, admin, _) = shop().await?;
+    let before = names(&app).await?.len();
+    let text = "Name,SKU,Price cents,Status\nRope,S-1,1,draft\nHook,S-2,2,draft\n";
+    let page = sent(&app, &admin, text).await;
+    app.post(&page)
+        .acting_as(&admin)
+        .form(next(&[]))
+        .await
+        .assert_redirect();
+    app.post(format!("{page}/check")).acting_as(&admin).await.assert_ok();
+    let write = format!("{page}/write");
+    app.post(&write)
+        .acting_as(&admin)
+        .form([("_start", "1")])
+        .await
+        .assert_redirect();
+    let id = page.rsplit('/').next().unwrap_or_default();
+    app.scope(async || {
+        let begun = r#"{"done":0,"begun":true,"failing":0}"#;
+        disk.put(&format!("navis-imports/{id}.written.json"), begun).await
+    })
+    .await?;
+    app.post(&write)
+        .acting_as(&admin)
+        .await
+        .assert_see("Saved: 1. Not saved: 1.")
+        .assert_see("The server stopped at this row, which may have been saved");
+    assert_eq!(names(&app).await?[before..], ["Hook"]);
+    Ok(())
+}

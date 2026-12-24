@@ -220,6 +220,9 @@ pub(crate) async fn import_columns<U: PanelUser>(
     let Some((waiting, bytes)) = import::find(&id, &key_of(visit.user.as_ref())?, &slug).await? else {
         return Err(laravel::abort(404));
     };
+    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+        return Ok(elsewhere);
+    }
     let sheet = file::decode(&bytes, &waiting.encoding).and_then(|text| file::read(&text, waiting.separator));
     Ok(columns_page(
         &state,
@@ -266,6 +269,9 @@ pub(crate) async fn import_choose<U: PanelUser>(
     let Some((mut waiting, bytes)) = import::find(&id, &key_of(visit.user.as_ref())?, &slug).await? else {
         return Err(laravel::abort(404));
     };
+    if let Some(elsewhere) = begun(&state, (&slug, &id)).await? {
+        return Ok(elsewhere);
+    }
     let sent: ColumnsSent = request.validate().await?;
     let encoding = file::ENCODINGS.into_iter().find(|known| *known == sent.encoding);
     let encoding = encoding.unwrap_or(&waiting.encoding).to_owned();

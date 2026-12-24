@@ -1,0 +1,39 @@
+{#- The last page of an import: its rows as they are saved, then what came of it. The page asks for
+    the next rows as it opens, until none is left; without the script "Continue" does. -#}
+{% extends "navis::page" %}
+{% import "navis::components" as nv %}
+{% block page %}
+{%- set goes_on = not finished and not stopped %}
+<form class="nv-import" id="nv-import" method="post" action="{{ write_url }}" hx-boost="false"{% if goes_on %} hx-post="{{ write_url }}" hx-trigger="load{% if busy %} delay:1s{% endif %}" hx-target="#nv-import" hx-select="#nv-import" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <div class="nv-import-file"><div><strong>{{ file_name }}</strong><span>{{ __("Rows: :count", count=rows) }}</span></div></div>
+  {%- if goes_on %}
+  {{ nv.progress(progress) }}
+  <p class="nv-import-note">{{ __("Keep this page open. Closed, the import waits, and goes on when you open it again.") }}</p>
+  {%- elif stopped %}
+  {{ nv.progress(progress) }}
+  {{ nv.callout(heading=__("The import has stopped: the server can't save the rows."), description=__("Nothing is lost. Try again in a moment."), color="danger") }}
+  {%- elif wrong_rows %}
+  {{ nv.callout(heading=__("The import is over"), description=sum, color="warning") }}
+  {%- else %}
+  {{ nv.callout(heading=__("The import is over"), description=sum, color="success") }}
+  {%- endif %}
+  {%- if finished and wrong_rows %}
+  {% include "navis::import._rows" %}
+  <p class="nv-import-note">{{ __("Put them right in the file of the rows not saved, and import it again.") }}</p>
+  {%- endif %}
+  <div class="nv-import-buttons">
+    {%- if goes_on %}
+    {{ nv.button(label=__("Continue"), type="submit", class="nv-import-update") }}
+    {%- elif stopped %}
+    {{ nv.button(label=__("Try again"), type="submit", attrs={"name": "_again", "value": "1"}) }}
+    {%- else %}
+    {%- if wrong_rows %}
+    {{ nv.button(label=__("Download the rows not saved"), href=unsaved_url, icon="download", attrs={"download": "", "hx-boost": "false"}) }}
+    {%- endif %}
+    {{ nv.button(label=__("To the list"), href=list_url, variant="outlined" if wrong_rows else none, color="gray" if wrong_rows else none) }}
+    {{ nv.button(label=__("Another file"), href=import_url, variant="outlined", color="gray") }}
+    {%- endif %}
+  </div>
+</form>
+{% endblock page %}

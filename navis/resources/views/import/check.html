@@ -8,32 +8,21 @@
   <div class="nv-import-file"><div><strong>{{ file_name }}</strong><span>{{ __("Rows: :count", count=rows) }}</span></div></div>
   {%- if not finished %}
   {{ nv.progress(progress) }}
-  {%- elif any_wrong %}
-  {{ nv.callout(heading=__("Some rows can't be imported as they are."), description=__("Ready to import: :good. To fix: :wrong.", good=good, wrong=wrong), color="warning") }}
+  {%- elif wrong_rows %}
+  {{ nv.callout(heading=__("Some rows can't be imported as they are."), description=good_and_wrong, color="warning") }}
   {%- else %}
   {{ nv.callout(heading=__("Every row can be imported."), color="success") }}
   {%- endif %}
-  {%- if finished and any_wrong %}
-  <table class="nv-import-wrong">
-    <thead><tr><th scope="col">{{ __("Line") }}</th><th scope="col">{{ named }}</th><th scope="col">{{ __("What is wrong") }}</th></tr></thead>
-    <tbody>
-      {%- for row in wrong_rows %}
-      <tr>
-        <td>{{ row.line }}</td>
-        <th scope="row">{{ row.name or "—" }}</th>
-        <td><ul>{% for problem in row.problems %}<li>{% if problem.field %}<strong>{{ problem.field }}:</strong> {% endif %}{{ problem.message }}</li>{% endfor %}</ul></td>
-      </tr>
-      {%- endfor %}
-    </tbody>
-  </table>
-  {%- if listed %}
-  <p class="nv-import-note">{{ __("The first :count are shown.", count=listed) }}</p>
-  {%- endif %}
+  {%- if finished and wrong_rows %}
+  {% include "navis::import._rows" %}
   {%- endif %}
   <p class="nv-import-note">{{ __("Nothing is written yet.") }}</p>
   <div class="nv-import-buttons">
     {%- if not finished %}
     {{ nv.button(label=__("Continue"), type="submit", class="nv-import-update") }}
+    {%- endif %}
+    {%- if finished and good %}
+    {{ nv.button(label=__("Import rows: :count", count=good), type="submit", attrs={"formaction": write_url, "name": "_start", "value": "1"}) }}
     {%- endif %}
     {{ nv.button(label=__("Back to the columns"), href=columns_url, variant="outlined", color="gray") }}
     {{ nv.button(label=__("Another file"), href=import_url, variant="outlined", color="gray") }}

@@ -4,7 +4,8 @@
 pub(crate) mod cell;
 pub(crate) mod file;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use laravel::storage::{self, Disk};
@@ -100,6 +101,25 @@ pub(crate) struct WrongRow {
     pub problems: Vec<(String, String)>,
 }
 
+/// How far the writing of a file's rows has come.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Written {
+    /// How many rows are behind: saved, or not and said why.
+    pub done: usize,
+    /// The row at `done` was begun. Still so when the next request comes, the server stopped in the
+    /// middle of it, and nobody knows whether it was saved.
+    pub begun: bool,
+    /// How many rows in a row the server itself failed on.
+    pub failing: usize,
+}
+
+/// A row that wasn't saved: its place among the rows, and what the page says of it.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Unsaved {
+    pub at: usize,
+    pub row: WrongRow,
+}
+
 pub(crate) fn is_number(field: &FieldView) -> bool {
     field.control == "number" || field.decimal_keys
 }
@@ -137,6 +157,59 @@ pub(crate) async fn save_checked(id: &str, checked: &Checked) -> laravel::Result
     storage::disk(DISK)?
         .put(&path(id, "check.json"), serde_json::to_string(checked)?)
         .await
+}
+
+/// How far the writing of a file that [`find`] found has come; `None` before it starts.
+pub(crate) async fn written(id: &str) -> laravel::Result<Option<Written>> {
+    let disk = storage::disk(DISK)?;
+    if disk.missing(&path(id, "written.json")).await? {
+        return Ok(None);
+    }
+    Ok(Some(disk.json(&path(id, "written.json")).await?))
+}
+
+pub(crate) async fn save_written(id: &str, written: &Written) -> laravel::Result<()> {
+    storage::disk(DISK)?
+        .put(&path(id, "written.json"), serde_json::to_string(written)?)
+        .await
+}
+
+/// The rows that weren't saved. Kept beside the count, which changes with each row.
+pub(crate) async fn unsaved(id: &str) -> laravel::Result<Vec<Unsaved>> {
+    let disk = storage::disk(DISK)?;
+    if disk.missing(&path(id, "unsaved.json")).await? {
+        return Ok(Vec::new());
+    }
+    disk.json(&path(id, "unsaved.json")).await
+}
+
+pub(crate) async fn save_unsaved(id: &str, unsaved: &[Unsaved]) -> laravel::Result<()> {
+    storage::disk(DISK)?
+        .put(&path(id, "unsaved.json"), serde_json::to_string(unsaved)?)
+        .await
+}
+
+/// Holds the import `id` for one request: two at once would write its rows twice.
+pub(crate) struct Held(String);
+
+fn held() -> &'static Mutex<HashSet<String>> {
+    static HELD: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    HELD.get_or_init(Mutex::default)
+}
+
+impl Held {
+    /// `None` while another request has it. The files are on this server's own disk, so it is the
+    /// only one that writes from them.
+    pub(crate) fn take(id: &str) -> Option<Self> {
+        let mut held = held().lock().unwrap_or_else(PoisonError::into_inner);
+        held.insert(id.to_owned()).then(|| Self(id.to_owned()))
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        held().lock().unwrap_or_else(PoisonError::into_inner).remove(&self.0);
+    }
 }
 
 /// How far the check of a file that [`find`] found has come.
