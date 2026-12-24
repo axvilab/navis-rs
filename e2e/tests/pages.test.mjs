@@ -29,3 +29,34 @@ it('a guest is sent to sign in, and a wrong password is refused', { guest: true,
   await page.waitForSelector('.nv-field-error, .nv-callout', { visible: true })
   assert.match(page.url(), /\/admin\/login/)
 })
+
+it('the search over the panel finds a record from the keyboard', async ({ page, open, until }) => {
+  await open('/admin')
+  await page.keyboard.down('Control')
+  await page.keyboard.press('k')
+  await page.keyboard.up('Control')
+  await page.keyboard.type('Odesa')
+  await until(() => document.querySelector('[data-find-list]:not([hidden]) [role=option]')?.innerText.includes('Odesa'))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await until(() => location.pathname.startsWith('/admin/harbors/2'))
+})
+
+it('the theme changes at once and stays', async ({ page, open, click, until }) => {
+  await open('/admin')
+  await click('.nv-avatar-button')
+  await click('[data-theme-choice=dark]')
+  await until(() => document.documentElement.dataset.theme === 'dark')
+  await open('/admin/harbors')
+  assert.equal(await page.$eval('html', html => html.dataset.theme), 'dark')
+})
+
+it('Back returns to the list as it was', async ({ page, open, click, type, until }) => {
+  await open('/admin/harbors')
+  await type('#nv-search', 'Rott')
+  await until(() => document.querySelectorAll('tbody [data-select-row]').length === 1)
+  await click('tbody td[data-col=name]')
+  await until(() => /harbors\/3/.test(location.pathname))
+  await page.goBack()
+  await until(() => location.search.includes('search=Rott') && document.querySelectorAll('tbody [data-select-row]').length === 1)
+})

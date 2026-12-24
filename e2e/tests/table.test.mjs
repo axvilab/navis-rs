@@ -95,3 +95,21 @@ it('a cell is changed in its place', async ({ page, open, click, until }) => {
   await page.reload()
   assert.match(await page.$eval('tbody td[data-col=quantity]', cell => cell.innerText), /77/)
 })
+
+it('a filter is chosen from the menu of all of them', async ({ page, open, click, until }) => {
+  await open(list)
+  await click('[data-dropdown]:has([data-filter-menu]) > summary')
+  await click('[data-filter-open=kind]')
+  await click('[data-filter-pane=kind] label:has([value=anchor])')
+  await until(...rows(15))
+  assert.match(page.url(), /kind=anchor/)
+  assert.ok(await page.$('[data-filter-chip=kind]'))
+})
+
+it('rows are gathered by a column', async ({ page, open, click, until }) => {
+  await open(list)
+  await click('[data-dropdown]:has([href*="group=kind"]) > summary')
+  await click('[role=menuitem][href*="group=kind"]')
+  await until(() => location.search.includes('group=kind'))
+  assert.match(await page.$eval('tbody', body => body.innerText), /Anchor/)
+})

@@ -134,6 +134,8 @@ impl Resource for Samples {
             .field(Sample::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
+            .field(Sample::kind)
+            .searchable()
             .field(Sample::shade)
             .buttons()
             .field(Sample::way)
