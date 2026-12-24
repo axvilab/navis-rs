@@ -49,6 +49,8 @@ The sum is over every record found, not only this page, and each group has its o
 
 A button downloads the list as it is shown: the same filters, order and columns, every page.
 
+The way back is [an import](import.md).
+
 ## An order of your own
 
 For a short list that people arrange by hand, `.reorderable_rows(..)` names a column of whole numbers that keeps the

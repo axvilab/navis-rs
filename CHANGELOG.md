@@ -6,6 +6,13 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Table::import_csv(Import::new())`: records from a CSV file, each row through the resource's form. The file's encoding,
+  separator and columns are found and can be changed, every row is checked before anything is written, and the rows not
+  saved come back as a file that says why. `Import::new().match_by(Product::sku)` changes the records there are, and
+  `.update_only()` adds none.
+
 ### Changed
 
 - While rows are selected, what is done with them stands in the place of the list's search and buttons, so the rows
@@ -16,6 +23,8 @@ All notable changes to Navis are written down here. The format follows
 - A select that searches on the server finds what is typed right after a click on it. Its list could stay empty.
   Left with Escape, it no longer opens again when a late answer comes.
 - The theme and the density chosen are kept also when the user leaves the page at once.
+- A record whose input struct has a `unique(..)` rule is attached to a has-many's list and detached from it. Its own
+  value was said to be taken.
 
 ## [0.12.2] - 2026-12-24
 

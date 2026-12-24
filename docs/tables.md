@@ -188,6 +188,8 @@ It also puts "Export" in the bar of the ticked rows, for those alone, or for
 user who may run no bulk action: whoever sees a row may download it. A related list of these records
 has no button in its toolbar, but exports its ticked rows the same way.
 
+`.import_csv(..)` brings records from such a file: see [Importing a file](table/import.md).
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment
