@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { it } from './browser.mjs'
 
 const pages = ['/admin', '/admin/entries', '/admin/entries/create', '/admin/entries/1/edit', '/admin/entries/import', '/admin/samples', '/admin/samples/create', '/admin/harbors', '/admin/harbors/1/edit',
-  '/admin/tasks', '/admin/stepped-entries/create', '/admin/tabbed-entries/create', '/admin/_notices']
+  '/admin/tasks', '/admin/stepped-entries/create', '/admin/tabbed-entries/create', '/admin/_notices',
+  '/admin/trips', '/admin/trips/create', '/admin/tabbed-entries']
 
 for (const [name, options] of Object.entries({
   'a wide window': {},
@@ -59,4 +60,33 @@ it('Back returns to the list as it was', async ({ page, open, click, type, until
   await until(() => /harbors\/3/.test(location.pathname))
   await page.goBack()
   await until(() => location.search.includes('search=Rott') && document.querySelectorAll('tbody [data-select-row]').length === 1)
+})
+
+it('a block refreshes by itself, and one that failed is tried again', { allow: /^500 / }, async ({ page, open, click, until }) => {
+  await open('/admin/today')
+  const asked = () => Number(document.querySelector('main').innerText.match(/Asked\s+(\d+)/)?.[1])
+  const before = await page.evaluate(asked)
+  await page.waitForFunction(before => Number(document.querySelector('main').innerText.match(/Asked\s+(\d+)/)?.[1]) > before, { timeout: 9000 }, before)
+  await until(() => /Try again|Came late/.test(document.querySelector('main').innerText))
+  if (await page.evaluate(() => document.querySelector('main').innerText.includes('Try again'))) {
+    await click('main [data-live-retry], main .nv-live-failed :is(a, button)')
+  }
+  await until(() => document.querySelector('main').innerText.includes('Came late'))
+})
+
+it('the menu folds on a wide window and stays folded', async ({ page, open, click, until }) => {
+  await open('/admin')
+  await click('.nv-sidebar [data-sidebar-toggle]')
+  await until(() => document.documentElement.dataset.sidebar === 'collapsed')
+  await open('/admin/harbors')
+  assert.equal(await page.$eval('html', html => html.dataset.sidebar), 'collapsed')
+})
+
+it('the menu slides in on a phone and goes with Escape', { width: 390, height: 760 }, async ({ page, open, click, until }) => {
+  await open('/admin')
+  assert.equal(await page.$eval('#nv-sidebar', menu => menu.inert), true)
+  await click('.nv-topbar [data-sidebar-toggle]')
+  await until(() => document.documentElement.hasAttribute('data-sidebar-open') && !document.querySelector('#nv-sidebar').inert)
+  await page.keyboard.press('Escape')
+  await until(() => document.querySelector('#nv-sidebar').inert)
 })

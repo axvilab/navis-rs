@@ -5,6 +5,8 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
+import { measure } from '../coverage.mjs'
+
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER || 'puppeteer-core')
 export const address = process.env.E2E_URL
 
@@ -45,6 +47,7 @@ export function it(name, options, body = options) {
     if (options.dark) await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }])
     if (options.script === false) await page.setJavaScriptEnabled(false)
     page.setDefaultTimeout(7000)
+    const measured = process.env.E2E_COVERAGE ? await measure(page, process.env.E2E_COVERAGE) : null
     const wrong = []
     const expected = text => options.allow?.test(text)
     page.on('pageerror', error => wrong.push(`script: ${error.message}`))
@@ -68,6 +71,7 @@ export function it(name, options, body = options) {
       if (wrong.length) error.message += `\nthe browser said:\n${wrong.join('\n')}`
       throw error
     } finally {
+      await measured?.()
       await context.close()
     }
   })

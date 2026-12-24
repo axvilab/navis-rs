@@ -49,6 +49,8 @@ NAVIS_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:53306/navis \
 # in Chrome, against the small panel in `e2e/src`; a word of a test's name runs only that test
 npm install --prefix e2e --no-package-lock
 cargo build -p e2e && node e2e/run.mjs
+# and says how much of the panel's script the tests ran
+E2E_COVERAGE=1 node e2e/run.mjs
 
 cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
 cargo fmt --all --check

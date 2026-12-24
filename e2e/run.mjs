@@ -3,6 +3,7 @@
 //   cargo build -p e2e && node e2e/run.mjs [words of a test's name]
 //
 // E2E_BIN is the built panel, CHROME the browser, PUPPETEER the path to puppeteer-core.
+import { report } from './coverage.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,11 +31,12 @@ mkdirSync(join(root, 'storage/app'), { recursive: true })
 writeFileSync(join(root, '.env'), [
   'APP_ENV=local', 'APP_DEBUG=true', `APP_KEY=base64:${randomBytes(32).toString('base64')}`,
   'DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc', 'SERVER_HOST=127.0.0.1', `SERVER_PORT=${port}`,
-  'MAIL_MAILER=log', 'SESSION_DRIVER=file', 'QUEUE_CONNECTION=sync', '',
+  'MAIL_MAILER=log', 'SESSION_DRIVER=file', 'QUEUE_CONNECTION=database', '',
 ].join('\n'))
 
 const address = `http://127.0.0.1:${port}`
 let server
+let worker
 let code = 1
 try {
   for (const command of [['migrate', '--force'], ['db:seed', '--force']]) {
@@ -43,6 +45,7 @@ try {
   }
   let said = ''
   server = spawn(bin, [], { cwd: root })
+  worker = spawn(bin, ['queue:work', '--sleep=1'], { cwd: root, stdio: 'ignore' })
   for (const out of [server.stdout, server.stderr]) out.on('data', text => { said += text })
   const until = Date.now() + 15000
   while (!(await fetch(`${address}/admin/login`).then(answer => answer.ok, () => false))) {
@@ -53,12 +56,16 @@ try {
   const only = process.argv.slice(2).join(' ')
   const args = ['--test', '--test-concurrency=3', '--test-timeout=60000', ...(only ? [`--test-name-pattern=${only}`] : []), ...tests]
   const env = { ...process.env, E2E_URL: address, E2E_SHOTS: process.env.E2E_SHOTS || join(root, 'shots') }
+  // `E2E_COVERAGE=1` says at the end how much of the panel's script the tests ran.
+  if (env.E2E_COVERAGE) mkdirSync(env.E2E_COVERAGE = join(root, 'coverage'))
   code = await new Promise(done => spawn(process.execPath, args, { stdio: 'inherit', env }).on('exit', done))
+  if (env.E2E_COVERAGE) await report(env.E2E_COVERAGE, address)
   if (code !== 0 && /panicked|ERROR/.test(said)) console.error(said.split('\n').filter(line => /panicked|ERROR/.test(line)).join('\n'))
 } catch (error) {
   console.error(error.message)
 } finally {
   server?.kill()
+  worker?.kill()
   rmSync(root, { recursive: true, force: true })
 }
 process.exit(code ?? 1)
