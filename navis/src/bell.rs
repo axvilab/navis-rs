@@ -63,7 +63,7 @@ pub(crate) struct Kept {
 
 /// Whose a notice is, as the table holds it: `User:5`. With the type's name, so that two types of
 /// users who may enter a panel never share notices; without its path, so that the type may move.
-fn key_of<U: PanelUser>(user: &U) -> laravel::Result<String> {
+pub(crate) fn key_of<U: PanelUser>(user: &U) -> laravel::Result<String> {
     let path = std::any::type_name::<U>();
     let name = path.rsplit("::").next().unwrap_or(path);
     Ok(match serde_json::to_value(user.auth_id())? {

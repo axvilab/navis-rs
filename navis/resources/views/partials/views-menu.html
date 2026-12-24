@@ -1,0 +1,46 @@
+{% import "navis::components" as nv %}
+{#- The views the user saved of the list, behind one button that says which is open. Links and
+    forms, so it works without the script. -#}
+{%- set open = views.open %}
+{%- set views_trigger %}{{ nv.button(label=open.name if open else __("Views"), icon="bookmark", variant="outlined", color="primary" if open else "gray", loading=false, summary=true, labeled_from="md", attrs={"data-views-button": "", "data-changed": ""} if open and open.changed else {"data-views-button": ""}) }}{% if open and open.changed %}<span class="nv-visually-hidden">{{ __("Changed") }}</span>{% endif %}{% endset %}
+{%- call nv.dropdown(label=__("Views"), trigger=views_trigger, placement="bottom-start", role="dialog", width="18rem", max_height="70vh", id=own_id ~ "views-menu") %}
+<div class="nv-views">
+  <div class="nv-dd-header"><span>{{ __("Views") }}</span></div>
+  <ul class="nv-views-list">
+    <li><a class="nv-dd-item" href="{{ list_url }}?page=1" hx-boost="false"{% if not open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ __("Everything") }}</span></a></li>
+    {%- for view in views.all %}
+    <li><a class="nv-dd-item" href="{{ view.url }}" hx-boost="false"{% if view.open %} aria-current="page"{% endif %}><span class="nv-dd-label">{{ view.name }}</span></a></li>
+    {%- endfor %}
+  </ul>
+  {%- if open and open.changed %}
+  <form class="nv-views-form" method="post" action="{{ open.url }}" hx-boost="false">
+    <input type="hidden" name="_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="_list" value="{{ table.here_url }}">
+    {{ nv.button(label=__("Save the changes"), type="submit", size="sm", attrs={"name": "_do", "value": "save"}) }}
+  </form>
+  {%- endif %}
+  <form class="nv-views-form" data-new-view method="post" action="{{ views.url }}" hx-boost="false">
+    <input type="hidden" name="_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="_list" value="{{ table.here_url }}">
+    <label for="{{ own_id }}new-view">{{ __("Save the list as it is now") }}</label>
+    <div class="nv-views-line">
+      {{ nv.input(name="name", id=own_id ~ "new-view", placeholder=__("Name of the view"), maxlength=views.longest, required=true, autocomplete="off") }}
+      {{ nv.button(label=__("Save"), type="submit", variant="outlined" if open and open.changed else "solid", color="gray" if open and open.changed else "primary") }}
+    </div>
+  </form>
+  {%- if open %}
+  <details class="nv-views-more">
+    <summary>{{ __("Rename or delete this view") }}</summary>
+    <form class="nv-views-form" method="post" action="{{ open.url }}" hx-boost="false">
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="_list" value="{{ table.here_url }}">
+      {{ nv.input(name="name", id=own_id ~ "view-name", value=open.name, maxlength=views.longest, autocomplete="off", attrs={"aria-label": __("Name of this view")}) }}
+      <div class="nv-views-line">
+        {{ nv.button(label=__("Rename"), type="submit", size="sm", variant="outlined", color="gray", attrs={"name": "_do", "value": "rename"}) }}
+        {{ nv.button(label=__("Delete"), type="submit", size="sm", variant="outlined", color="danger", confirm=__("Delete :name?", name=open.name), confirm_label=__("Delete"), attrs={"name": "_do", "value": "delete"}) }}
+      </div>
+    </form>
+  </details>
+  {%- endif %}
+</div>
+{%- endcall %}

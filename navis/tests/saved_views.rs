@@ -1,0 +1,167 @@
+//! The views users save of a list: each their own, opened as they were kept, changed, renamed and
+//! deleted.
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use navis::{Resource, Table};
+use support::{Order, Product, User, app_with, on_each_database};
+
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::name)
+            .searchable()
+            .sortable()
+            .column(Product::sku)
+            .hidden_by_default()
+            .tab("Drafts", Product::status.eq("draft"))
+            .filter(Product::in_stock)
+    }
+}
+
+/// Its list has none.
+pub struct Orders;
+
+#[navis::resource]
+impl Resource for Orders {
+    type Model = Order;
+
+    fn table(table: Table<Order>) -> Table<Order> {
+        table.without_saved_views()
+    }
+}
+
+mod views_table {
+    navis::views_table!();
+}
+
+async fn shop(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
+    let (app, admin, mut other) = app_with(connection, |panel| panel.saved_views()).await?;
+    app.scope(async || {
+        other.update().is_admin(true).await?;
+        laravel::db::transaction(async |tx| views_table::migrate(tx).await).await
+    })
+    .await?;
+    Ok((app, admin, other))
+}
+
+/// Saves the list at `list` under `name`, and gives the view's address.
+async fn save(app: &Application, user: &User, list: &str, name: &str) -> String {
+    let answer = app
+        .post("/admin/products/_views")
+        .acting_as(user)
+        .form([("_list", list), ("name", name)])
+        .await;
+    answer.assert_redirect();
+    answer.header("location").expect("the view").to_owned()
+}
+
+async fn change(app: &Application, user: &User, view: &str, form: &[(&str, &str)]) -> TestResponse {
+    app.post(view).acting_as(user).form(form.to_vec()).await
+}
+
+async fn a_view_opens_as_it_was_kept(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, other) = shop(connection).await?;
+    let list = "/admin/products?tab=drafts&search=Rope&sort=-name&page=3";
+    let view = save(&app, &admin, list, "  Rope drafts ").await;
+    let opened = app.get(&view).acting_as(&admin).await;
+    let to = opened.header("location").expect("the list").to_owned();
+    assert!(
+        to.contains("tab=drafts") && to.contains("search=Rope") && to.contains("sort=-name"),
+        "{to}"
+    );
+    assert!(to.contains("view=") && !to.contains("page="), "{to}");
+    app.get(&to)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(">Rope drafts</span>")
+        .assert_dont_see("data-changed")
+        .assert_dont_see("Save the changes");
+    // Another order is a change, which may be kept; the view goes along in every address.
+    let sorted = to.replace("sort=-name", "sort=name");
+    app.get(&sorted)
+        .acting_as(&admin)
+        .await
+        .assert_see("data-changed")
+        .assert_see("Save the changes");
+    change(&app, &admin, &view, &[("_do", "save"), ("_list", &sorted)])
+        .await
+        .assert_redirect();
+    let opened = app.get(&view).acting_as(&admin).await;
+    assert!(opened.header("location").is_some_and(|to| to.contains("sort=name")));
+
+    // Nobody else's.
+    app.get("/admin/products")
+        .acting_as(&other)
+        .await
+        .assert_ok()
+        .assert_dont_see("Rope drafts");
+    app.get(&view).acting_as(&other).await.assert_not_found();
+    change(&app, &other, &view, &[("_do", "delete")])
+        .await
+        .assert_not_found();
+    app.get(&sorted)
+        .acting_as(&other)
+        .await
+        .assert_ok()
+        .assert_dont_see("Rope drafts");
+    Ok(())
+}
+
+async fn a_view_is_renamed_and_deleted(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    let view = save(&app, &admin, "/admin/products?sort=name", "By name").await;
+    save(&app, &admin, "/admin/products", "All of them").await;
+    let list = async || app.get("/admin/products").acting_as(&admin).await.text();
+    // Without a name, or with one of another view, nothing changes.
+    for name in ["", " ", "all OF them"] {
+        change(&app, &admin, &view, &[("_do", "rename"), ("name", name)])
+            .await
+            .assert_redirect();
+        assert!(list().await.contains(">By name</span>"), "{name:?}");
+    }
+    change(&app, &admin, &view, &[("_do", "rename"), ("name", "A to Z")])
+        .await
+        .assert_redirect();
+    let page = list().await;
+    assert!(page.contains(">A to Z</span>") && !page.contains("By name"));
+    change(&app, &admin, &view, &[("_do", "delete")])
+        .await
+        .assert_redirect_to("/admin/products");
+    assert!(!list().await.contains("A to Z"));
+    app.get(&view).acting_as(&admin).await.assert_not_found();
+    Ok(())
+}
+
+async fn a_list_may_have_none(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-views-button");
+    app.get("/admin/orders")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-views-button");
+    app.post("/admin/orders/_views")
+        .acting_as(&admin)
+        .form([("name", "Mine")])
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+on_each_database! {
+    a_view_opens_as_it_was_kept => "navis_views_open",
+    a_view_is_renamed_and_deleted => "navis_views_rename",
+    a_list_may_have_none => "navis_views_none",
+}

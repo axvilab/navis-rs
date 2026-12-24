@@ -85,6 +85,7 @@ pub(crate) async fn list<U: PanelUser>(
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
+    data["views"] = views_of(&state, &visit, &request, resource.as_ref(), &here).await;
     place_blocks(
         &state,
         &visit,

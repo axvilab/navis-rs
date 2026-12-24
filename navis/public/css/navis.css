@@ -786,6 +786,20 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   .nv-import-columns td:nth-child(2) { width: auto; }
 }
 
+/* The views saved of a list. */
+[data-views-button][data-changed]::after { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--nv-warning-fg, currentColor); }
+.nv-views-list { margin: 0; padding: 0; list-style: none; }
+.nv-views-list [aria-current="page"] { font-weight: 600; }
+.nv-views-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-space-2); justify-items: start; padding: var(--nv-space-3); border-top: 1px solid var(--nv-line); }
+.nv-views-form label { color: var(--nv-muted); font-size: 0.9em; }
+.nv-views-form .nv-control { width: 100%; }
+.nv-views-line { display: flex; align-items: center; gap: var(--nv-space-2); width: 100%; }
+.nv-views-line .nv-control { flex: 1; width: auto; min-width: 0; }
+.nv-views-line .nv-btn { flex: none; }
+.nv-views-more { border-top: 1px solid var(--nv-line); }
+.nv-views-more > summary { padding: var(--nv-space-3); color: var(--nv-muted); font-size: 0.9em; cursor: pointer; }
+.nv-views-more .nv-views-form { padding-top: 0; border-top: 0; }
+
 /* The bell, its list, and the page of all the notices kept for the user. */
 .nv-bell-button {
   position: relative;

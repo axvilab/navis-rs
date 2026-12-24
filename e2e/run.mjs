@@ -60,7 +60,7 @@ try {
   }
   const tests = readdirSync(join(here, 'tests')).filter(name => name.endsWith('.test.mjs')).map(name => join(here, 'tests', name))
   const only = process.argv.slice(2).join(' ')
-  const args = ['--test', '--test-concurrency=3', '--test-timeout=60000', ...(only ? [`--test-name-pattern=${only}`] : []), ...tests]
+  const args = ['--test', '--test-concurrency=4', '--test-timeout=60000', ...(only ? [`--test-name-pattern=${only}`] : []), ...tests]
   const env = { ...process.env, E2E_URL: address, E2E_TOP_URL: topAddress, E2E_SHOTS: process.env.E2E_SHOTS || join(root, 'shots') }
   // `E2E_COVERAGE=1` says at the end how much of the panel's script the tests ran.
   if (env.E2E_COVERAGE) mkdirSync(env.E2E_COVERAGE = join(root, 'coverage'))

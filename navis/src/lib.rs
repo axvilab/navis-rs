@@ -68,6 +68,7 @@ mod refusal;
 mod relation;
 mod resource;
 mod routes;
+mod saved_views;
 pub mod screen;
 mod search;
 mod shell;

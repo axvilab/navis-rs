@@ -206,6 +206,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.table.remembers(panel)
     }
 
+    fn saves_views(&self) -> bool {
+        self.table.saved_views
+    }
+
     fn reopened<'a>(
         &'a self,
         request: &'a Request,

@@ -460,6 +460,8 @@ pub(crate) struct TableSpec<M: TableRow> {
     pub(crate) counted: bool,
     /// Whether the list opens as its user left it; the panel's choice when not set.
     pub(crate) remember: Option<bool>,
+    /// Whether users save views of the list, in a panel that has them.
+    pub(crate) saved_views: bool,
     /// The headings over groups of columns, as given.
     pub(crate) groups: Vec<String>,
     /// What users may group the rows by.
