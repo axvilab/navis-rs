@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["navis", "navis-macros", "navis-duckdb", "demo", "xtask", "examples/stock-level", "examples/activity", "examples/guide"]
+members = ["navis", "navis-macros", "navis-duckdb", "demo", "xtask", "examples/stock-level", "examples/activity", "examples/guide", "e2e"]
 
 # DuckDB is C++ compiled from source: without optimisations its tests crawl, and its debug info
 # takes gigabytes.

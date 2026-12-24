@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { it } from './browser.mjs'
+
+const list = '/admin/entries'
+const number = 'tbody td[data-col=number]'
+const rows = count => [count => document.querySelectorAll('tbody tr:has([data-select-row])').length === count, count]
+
+it('a table searches as one types and keeps it in the address', async ({ page, open, type, until }) => {
+  await open(list)
+  await type('#nv-search', 'E-01')
+  await until(...rows(10))
+  assert.match(page.url(), /search=E-01/)
+  await page.reload()
+  assert.equal(await page.$$eval('tbody tr:has([data-select-row])', found => found.length), 10)
+})
+
+it('a click on a heading sorts, and another turns the order', async ({ page, open, click, until, texts }) => {
+  await open(list)
+  const sorted = way => [way => document.querySelector('thead th[data-col=amount_cents]').getAttribute('aria-sort') === way, way]
+  await click('thead th[data-col=amount_cents] :is(a, button)')
+  await until(...sorted('ascending'))
+  assert.match((await texts(number))[0], /E-001/)
+  await click('thead th[data-col=amount_cents] :is(a, button)')
+  await until(...sorted('descending'))
+  assert.match((await texts(number))[0], /E-045/)
+  assert.match(page.url(), /sort=/)
+})
+
+it('a filter is set from its menu and cleared', async ({ page, open, click, until }) => {
+  await open(`${list}?kind=rope`)
+  await until(...rows(15))
+  await click('[data-filter-chip=kind] summary')
+  await page.waitForSelector('[data-filter-chip=kind] [data-dropdown-panel]', { visible: true })
+  await page.keyboard.press('Escape')
+  await click('.nv-filters > .nv-link')
+  await until(...rows(20))
+})
+
+it('a tab and the pages', async ({ page, open, click, until }) => {
+  await open(list)
+  await click('.nv-list-tabs a:nth-of-type(2)')
+  await until(...rows(9))
+  await open(list)
+  await click('.nv-pagination [rel=next]')
+  await until(() => document.querySelector('tbody td[data-col=number]').innerText.includes('E-021'))
+  assert.match(page.url(), /page=2/)
+})
+
+it('selecting rows moves none of them, and what is exported is the selected', async ({ page, open, click, until }) => {
+  await open(list)
+  const top = () => page.$eval('tbody tr:nth-child(3)', row => row.getBoundingClientRect().top)
+  const before = await top()
+  await click('tbody tr:nth-child(1) [data-select-row]')
+  await click('tbody tr:nth-child(2) [data-select-row]')
+  await until(() => document.querySelector('[data-bulk-count]').innerText.startsWith('2 '))
+  assert.ok(Math.abs((await top()) - before) < 3, 'the rows moved')
+  assert.equal(await page.$eval('.nv-table-tools a[download]', link => getComputedStyle(link).visibility), 'hidden')
+  const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/export'))
+  await click('.nv-bulk [data-download]')
+  const keys = new URLSearchParams((await sent).postData()).getAll('records[]')
+  assert.equal(keys.length, 2)
+  await click('.nv-bulk-clear')
+  await until(() => !document.querySelector('[data-select-row]:checked') && !document.querySelector('.nv-bulk').getClientRects().length)
+})
+
+it('the toolbar starts where the title does', async ({ page, open }) => {
+  await open(list)
+  const [title, search] = await page.evaluate(() => ['.nv-page-title', '.nv-search-form'].map(one => document.querySelector(one).getBoundingClientRect().left))
+  assert.ok(Math.abs(title - search) < 2, `${title} and ${search}`)
+})
+
+it('a column is hidden and shown again', async ({ page, open, click, until }) => {
+  await open(list)
+  const seen = name => page.$eval(`thead th[data-col=${name}]`, head => head.getClientRects().length > 0).catch(() => false)
+  assert.equal(await seen('is_paid'), false)
+  await click('[data-dropdown]:has([data-column-manager]) summary')
+  const saved = page.waitForResponse(answer => answer.url().includes('/columns/entries'))
+  await click('label:has([data-column-toggle=is_paid])')
+  await saved
+  await until(() => document.querySelector('thead th[data-col=is_paid]')?.getClientRects().length > 0)
+  await page.reload()
+  assert.equal(await seen('is_paid'), true)
+})
+
+it('a cell is changed in its place', async ({ page, open, click, until }) => {
+  await open(`${list}?search=E-044`)
+  await click('tbody td[data-col=quantity] button')
+  await page.waitForSelector('tbody [data-cell-form] input[name=value]', { visible: true })
+  await page.keyboard.down('Control')
+  await page.keyboard.press('a')
+  await page.keyboard.up('Control')
+  await page.keyboard.type('77')
+  await page.keyboard.press('Enter')
+  await until(() => document.querySelector('tbody td[data-col=quantity]').innerText.includes('77'))
+  await page.reload()
+  assert.match(await page.$eval('tbody td[data-col=quantity]', cell => cell.innerText), /77/)
+})
