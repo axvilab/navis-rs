@@ -13,7 +13,9 @@
       <span class="nv-bell-title">{{ notice.title }}</span>
       {%- endif %}
       {%- if notice.body %}
-      <p>{{ notice.body }}</p>
+      <p class="nv-bell-body">{{ notice.body }}</p>
+      {%- elif notice.body_html %}
+      <div class="nv-bell-body nv-prose">{{ notice.body_html | safe }}</div>
       {%- endif %}
       {%- if notice.actions %}
       <div class="nv-notification-actions">{% with nodes = notice.actions %}{% include "navis::partials.blocks" %}{% endwith %}</div>

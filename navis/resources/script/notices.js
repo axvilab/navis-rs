@@ -96,6 +96,13 @@ NavisParts.push(function notices(nv) {
       body.textContent = notification.body;
       text.appendChild(body);
     }
+    // Markdown, as the server drew it.
+    if (notification.body_html) {
+      var formatted = document.createElement("div");
+      formatted.className = "nv-notification-body nv-prose";
+      formatted.innerHTML = notification.body_html;
+      text.appendChild(formatted);
+    }
     // How far the batch it follows is, as the server drew it. Not announced as it changes.
     if (notification.progress) {
       var progress = document.createElement("div");

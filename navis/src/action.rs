@@ -1004,6 +1004,7 @@ pub struct Notice<S = Plain> {
     pub(crate) title: String,
     pub(crate) color: Color,
     pub(crate) body: Option<String>,
+    pub(crate) markdown: bool,
     pub(crate) icon: Option<crate::Icon>,
     pub(crate) closes_after: Option<std::time::Duration>,
     pub(crate) stays_open: bool,
@@ -1030,6 +1031,7 @@ impl Notice {
             title: text.into(),
             color: Color::Success,
             body: None,
+            markdown: false,
             icon: None,
             closes_after: None,
             stays_open: false,
@@ -1110,6 +1112,7 @@ impl<S> Notice<S> {
             title: self.title,
             color: self.color,
             body: self.body,
+            markdown: self.markdown,
             icon: self.icon,
             closes_after: self.closes_after,
             stays_open: self.stays_open,
@@ -1134,6 +1137,20 @@ impl<S> Notice<S> {
     /// `cx.text(..)` translates it.
     pub fn body(mut self, text: impl Into<String>) -> Self {
         self.body = Some(text.into());
+        self.markdown = false;
+        self
+    }
+
+    /// What is under it as Markdown, in place of [`body`](Self::body): bold, lists, links, code.
+    ///
+    /// ```ignore
+    /// Notice::new("Products imported").markdown("**9,988** saved, **12** to fix:\n\n- 8 without a price\n- 4 with a taken SKU")
+    /// ```
+    ///
+    /// The panel lets no script or style through, so it may hold what a user wrote.
+    pub fn markdown(mut self, text: impl Into<String>) -> Self {
+        self.body = Some(text.into());
+        self.markdown = true;
         self
     }
 
@@ -1209,6 +1226,7 @@ impl<S> Notice<S> {
         let stored = crate::shell::Notice {
             title: self.title.clone(),
             body: self.body.clone(),
+            markdown: self.markdown,
             color: self.color,
             icon: self.icon.and_then(|icon| icon.name().map(str::to_owned)),
             closes_after: self

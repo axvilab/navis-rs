@@ -2014,6 +2014,15 @@ mod notice_guide {
     }
 }
 
+/// A notice with Markdown, from `docs/pages.md`.
+#[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+fn imported() -> navis::Notice {
+    use navis::Notice;
+
+    Notice::new("Products imported")
+        .markdown("**9,988** saved, **12** to fix:\n\n- 8 without a price\n- 4 with a taken SKU")
+}
+
 /// The bell, from `docs/pages.md`.
 #[allow(dead_code, reason = "the guide's examples, checked by the compiler")]
 mod bell_guide {

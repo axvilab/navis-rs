@@ -745,6 +745,14 @@ Notice::new("Archived").actions([
 ])
 ```
 
+`.markdown(..)` in place of `.body(..)` formats what is under the title: bold, lists, links, code. No
+script or style gets through, so it may hold what a user wrote:
+
+```rust
+Notice::new("Products imported")
+    .markdown("**9,988** saved, **12** to fix:\n\n- 8 without a price\n- 4 with a taken SKU")
+```
+
 Its title, its link's text and its buttons' labels are translated; its body is free text, shown
 as written, so `cx.text(..)` translates it when it is words of yours. Good news closes after six
 seconds; bad news and a notice with buttons stay until they are closed or another page opens,
