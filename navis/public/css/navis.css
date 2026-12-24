@@ -788,6 +788,7 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 [data-views-button][data-changed]::after { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--nv-warning-fg, currentColor); }
 .nv-views-list { margin: 0; padding: 0; list-style: none; }
 .nv-views-list [aria-current="page"] { font-weight: 600; }
+.nv-views-first { margin-inline-start: auto; color: var(--nv-muted); font-size: 0.85em; font-weight: 400; }
 .nv-views-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-space-2); justify-items: start; padding: var(--nv-space-3); border-top: 1px solid var(--nv-line); }
 .nv-views-form label { color: var(--nv-muted); font-size: 0.9em; }
 .nv-views-form .nv-control { width: 100%; }

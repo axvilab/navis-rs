@@ -16,7 +16,7 @@ type Lists = BTreeMap<String, (Value, String)>;
 
 /// Whether the page sent `request` by itself, for a part of the list: it says nothing of where the
 /// user is, and the session is saved whole, so it must not write there.
-fn in_background(request: &Request) -> bool {
+pub(super) fn in_background(request: &Request) -> bool {
     query_param(request, PART).is_some() || fetches_options(request) || request.prefetch()
 }
 

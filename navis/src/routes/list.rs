@@ -12,6 +12,10 @@ pub(crate) async fn list<U: PanelUser>(
 ) -> laravel::Result<Response> {
     let (parts, request) = split(raw).await?;
     let asked = ListState::parse(&params, request.uri().query());
+    // What the user chose for the list goes before what they left it at.
+    if let Some(view) = opened_with_view(&auth, &state, &request, &slug, &asked).await? {
+        return Ok(view);
+    }
     if let Some(left) = reopened(&auth, &state, &request, &slug, &asked).await? {
         return Ok(left);
     }
@@ -30,7 +34,11 @@ pub(crate) async fn list<U: PanelUser>(
     );
     let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
-    let cx = visit.table_context(&state, &url, &plural, &choices);
+    let views = views_for(&state, &visit, &request, resource.as_ref()).await;
+    let cx = ViewContext {
+        opens_with_view: views.iter().flatten().any(|view| view.is_default),
+        ..visit.table_context(&state, &url, &plural, &choices)
+    };
     let table = resource.list(&request, &asked, &cx).await?;
     remember(
         &visit,
@@ -85,7 +93,7 @@ pub(crate) async fn list<U: PanelUser>(
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
-    data["views"] = views_of(&state, &visit, &request, resource.as_ref(), &here).await;
+    data["views"] = views.map_or(Value::Null, |views| views_menu(&state, &request, &slug, &views, &here));
     place_blocks(
         &state,
         &visit,

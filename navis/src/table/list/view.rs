@@ -352,6 +352,8 @@ pub(crate) struct ViewContext<'a> {
     pub panel: &'a crate::panel::Settings,
     /// The addresses of the resources the user may see.
     pub visible: &'a [String],
+    /// The table's plain address opens a view the user saved, so the plain table has to say it is.
+    pub opens_with_view: bool,
 }
 
 impl ViewContext<'_> {

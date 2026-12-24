@@ -153,6 +153,7 @@ impl<U> Visit<U> {
             debounce: state.0.debounce,
             panel: &state.0,
             visible: &self.resources,
+            opens_with_view: false,
         }
     }
 }

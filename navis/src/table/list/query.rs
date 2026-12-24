@@ -231,7 +231,7 @@ impl<'a, M: TableRow> Shape<'a, M> {
     /// even when it is the plain table, where the plain address opens something else.
     pub(crate) fn clean(&self, state: &ListState, cx: &ViewContext<'_>) -> ListState {
         let opening = self.opening(cx);
-        let written_out = !opening.is_plain() || self.remembers(cx);
+        let written_out = !opening.is_plain() || self.remembers(cx) || cx.opens_with_view;
         if !self.says(state) {
             return ListState {
                 page: 1,
