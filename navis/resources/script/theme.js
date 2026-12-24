@@ -48,6 +48,8 @@ NavisParts.push(function theme(nv) {
       body: body,
       credentials: "same-origin",
       headers: { "X-Requested-With": "XMLHttpRequest" },
+      // Goes on when the user leaves the page at once.
+      keepalive: true,
     }).catch(function () {});
   }
 
