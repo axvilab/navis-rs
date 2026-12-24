@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-24
+
 ### Added
 
 - A bell in the top bar with the notices kept for each user: `.bell()` on the panel, a migration with
