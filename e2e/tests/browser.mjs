@@ -57,7 +57,7 @@ export function it(name, options, body = options) {
     })
     page.on('console', said => {
       // A failed request is told of above, with its address.
-      if (said.type() === 'error' && !said.text().startsWith('Failed to load resource')) wrong.push(`console: ${said.text()}`)
+      if (said.type() === 'error' && !said.text().startsWith('Failed to load resource') && !expected(said.text())) wrong.push(`console: ${said.text()}`)
     })
     try {
       await body(helpers(page))
