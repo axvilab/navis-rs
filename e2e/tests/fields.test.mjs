@@ -254,7 +254,6 @@ it('a value two people changed is asked about, and the second save keeps it', { 
   await click(save)
   await page.waitForFunction(() => document.body.innerText.includes('Somebody changed this to “9.90” while you were editing.'))
   assert.equal(await value('[name=price_cents]'), '15.00')
-  await page.screenshot({ path: `${process.env.E2E_SHOTS || tmpdir()}/argued.png` })
   await click(save)
   await page.waitForFunction(() => !location.pathname.endsWith('/edit'))
   await open(edit)
