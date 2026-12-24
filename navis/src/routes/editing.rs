@@ -8,6 +8,8 @@ pub(super) struct Editing<'a> {
     pub(super) key: &'a str,
     /// What the record is called, such as "Casey Customer".
     pub(super) title: &'a str,
+    /// The marks of the values the form is drawn with.
+    pub(super) marks: &'a str,
     /// Whether the user may delete it, so the form offers that too.
     pub(super) deletable: &'a Answer,
 }
@@ -85,6 +87,7 @@ pub(super) async fn form_again<U: PanelUser>(
     let editing = key.zip(form.as_ref()).map(|(key, form)| Editing {
         key,
         title: &form.title,
+        marks: &form.marks,
         deletable: &form.deletable,
     });
     let (template, mut data) = form_data(state, visit, resource, sections, editing, back, dialog)?;
@@ -192,6 +195,7 @@ pub(super) fn form_data<U: PanelUser>(
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
     data["editing"] = Value::from(editing.is_some());
+    data["marks"] = Value::from(editing.map(|editing| editing.marks));
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
     data["page"] = Value::from(page);
@@ -388,6 +392,7 @@ pub(crate) async fn edit<U: PanelUser>(
     let editing = Editing {
         key: &key,
         title: &form.title,
+        marks: &form.marks,
         deletable: if deletes { &form.deletable } else { &refusal::no() },
     };
     let dialog = from_dialog(&request);

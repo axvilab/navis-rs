@@ -190,3 +190,73 @@ it('Markdown is marked with a button and shown as it will look', async ({ page, 
   await click('[data-markdown-mode=preview]')
   await page.waitForSelector('[data-markdown-output] strong', { visible: true })
 })
+
+// Another person's page with the same record.
+async function another(page) {
+  const other = await page.browserContext().newPage()
+  await other.setViewport({ width: 1280, height: 1200 })
+  await other.goto(page.url())
+  const write = (name, text) => other.$eval(`[name="${name}"]`, (field, text) => { field.value = text }, text)
+  // Saved, the first page is in front again: Chrome draws nothing in one behind.
+  const send = async () => {
+    await Promise.all([other.waitForNavigation(), other.$eval(save, button => button.click())])
+    await other.close()
+    await page.bringToFront()
+  }
+  return { other, write, send }
+}
+
+it('two people edit one record, and what each changed is kept', { height: 1200 }, async on => {
+  const { page, open, click, type, texts, value } = on
+  await open(create)
+  await required(on, 'Shared')
+  await type('[name=notes]', 'Before')
+  await click(labelOf('marks[]', 'rope'))
+  await click('[data-repeat-name=items] ~ [data-repeat-add], [data-repeat-name=items] [data-repeat-add]')
+  await type('[name="items[0][item]"]', 'Shackle')
+  await type('[name="items[0][quantity]"]', '3')
+  await saved(on, 'Shared')
+  const edit = new URL(page.url()).pathname
+
+  const { other, write, send } = await another(page)
+  for (const [name, text] of [['notes', 'After'], ['quantity', '9'], ['price_cents', '7.25'], ['made_on', '2026-03-04'], ['report', '# New'], ['items[0][item]', 'Hook']]) await write(name, text)
+  for (const [name, option] of [['kind', 'rope'], ['harbor_id', '3']]) await other.select(`[name=${name}]`, option)
+  await other.evaluate(() => {
+    for (const box of ['[name=shade][value=rope]', '[name="marks[]"][value=anchor]', '[name=is_ready][type=checkbox]']) document.querySelector(box).checked = true
+  })
+  await send()
+
+  await type('[name=name]', ' by two')
+  await click(save)
+  await page.waitForFunction(() => !location.pathname.endsWith('/edit'))
+  await open(edit)
+  assert.equal(await value('[name=name]'), 'Shared by two')
+  const kept = {}
+  for (const name of ['notes', 'quantity', 'price_cents', 'made_on', 'report', 'items[0][item]', 'items[0][quantity]', 'kind', 'harbor_id']) kept[name] = await value(`[name="${name}"]`)
+  assert.deepEqual(kept, { notes: 'After', quantity: '9', price_cents: '7.25', made_on: '2026-03-04', report: '# New', 'items[0][item]': 'Hook', 'items[0][quantity]': '3', kind: 'rope', harbor_id: '3' })
+  assert.equal(await value('[name=shade]:checked'), 'rope')
+  assert.deepEqual(await page.$$eval('[name="marks[]"]:checked', boxes => boxes.map(box => box.value)), ['rope', 'anchor'])
+  assert.equal(await page.$eval('[name=is_ready][type=checkbox]', box => box.checked), true)
+})
+
+it('a value two people changed is asked about, and the second save keeps it', { height: 1200, allow: /^422 / }, async on => {
+  const { page, open, click, type, value } = on
+  await open(create)
+  await required(on, 'Argued')
+  await saved(on, 'Argued')
+  const edit = new URL(page.url()).pathname
+  const { write, send } = await another(page)
+  await write('price_cents', '9.90')
+  await send()
+
+  await page.$eval('[name=price_cents]', field => { field.value = '' })
+  await type('[name=price_cents]', '15.00')
+  await click(save)
+  await page.waitForFunction(() => document.body.innerText.includes('Somebody changed this to “9.90” while you were editing.'))
+  assert.equal(await value('[name=price_cents]'), '15.00')
+  await page.screenshot({ path: `${process.env.E2E_SHOTS || tmpdir()}/argued.png` })
+  await click(save)
+  await page.waitForFunction(() => !location.pathname.endsWith('/edit'))
+  await open(edit)
+  assert.equal(await value('[name=price_cents]'), '15.00')
+})

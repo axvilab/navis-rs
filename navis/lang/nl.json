@@ -430,6 +430,8 @@
     "Everything": "Alles",
     "Save the changes": "Wijzigingen opslaan",
     "Name of this view": "Naam van deze weergave",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "Iemand heeft dit gewijzigd in “:value” terwijl u bewerkte. Sla opnieuw op om uw waarde te houden.",
+    "Somebody changed this while you were editing. Save again to keep yours.": "Iemand heeft dit gewijzigd terwijl u bewerkte. Sla opnieuw op om uw waarde te houden.",
     "Shared with you": "Met u gedeeld",
     "Shared": "Gedeeld",
     "Share with everyone": "Met iedereen delen",

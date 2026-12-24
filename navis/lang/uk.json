@@ -430,6 +430,8 @@
     "Everything": "Усе",
     "Save the changes": "Зберегти зміни",
     "Name of this view": "Назва цього списку",
+    "Somebody changed this to “:value” while you were editing. Save again to keep yours.": "Хтось змінив це на «:value», поки ви редагували. Збережіть ще раз, щоб лишити своє.",
+    "Somebody changed this while you were editing. Save again to keep yours.": "Хтось змінив це, поки ви редагували. Збережіть ще раз, щоб лишити своє.",
     "Shared with you": "Спільні",
     "Shared": "Спільний",
     "Share with everyone": "Поділитися з усіма",
