@@ -2,7 +2,7 @@
 
 use laravel::model::model;
 use laravel::time::civil::Date;
-use navis::{Currency, Direction, Icon, PageSize, Resource, Table};
+use navis::{Currency, Direction, Icon, Import, PageSize, Resource, Table};
 
 use crate::fields::Kind;
 
@@ -64,5 +64,6 @@ impl Resource for Entries {
             .page_sizes([PageSize::Rows(20), PageSize::Rows(50)])
             .per_page(PageSize::Rows(20))
             .export_csv()
+            .import_csv(Import::new())
     }
 }
