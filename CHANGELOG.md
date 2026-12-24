@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-24
+
 ### Added
 
 - `Table::import_csv(Import::new())`: records from a CSV file, each row through the resource's form. The file's encoding,
