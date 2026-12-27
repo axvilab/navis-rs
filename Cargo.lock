@@ -3452,7 +3452,7 @@ dependencies = [
 
 [[package]]
 name = "navis"
-version = "0.12.3"
+version = "0.13.0"
 dependencies = [
  "ammonia",
  "csv",
@@ -3492,7 +3492,7 @@ dependencies = [
 
 [[package]]
 name = "navis-duckdb"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "laravel-duckdb",
  "laravel-rust",
@@ -3504,7 +3504,7 @@ dependencies = [
 
 [[package]]
 name = "navis-macros"
-version = "0.12.3"
+version = "0.13.0"
 dependencies = [
  "proc-macro2",
  "quote",

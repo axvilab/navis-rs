@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 ### Added
 
 - `Table::empty_state("Your catalogue is empty", "Add the first product or import a price list.")`: what a list says

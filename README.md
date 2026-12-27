@@ -47,7 +47,7 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
 
 ```toml
 [dependencies]
-navis = { version = "0.12", features = ["postgres"] } # or "mysql", "sqlite"
+navis = { version = "0.13", features = ["postgres"] } # or "mysql", "sqlite"
 ```
 
 Say who may enter, in `src/models/user.rs`:
