@@ -24,13 +24,13 @@ bundled = ["laravel-duckdb/bundled"]
 
 [dependencies]
 navis = { version = "0.12", path = "../navis" }
-laravel-rust = { version = "0.5", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.7", default-features = false, features = ["database"] }
 laravel-duckdb = { version = "0.5", default-features = false }
 serde_json = "1"
 
 [dev-dependencies]
 navis = { version = "0.12", path = "../navis", features = ["sqlite"] }
-laravel-rust = { version = "0.5", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+laravel-rust = { version = "0.7", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde = { version = "1", features = ["derive"] }
 

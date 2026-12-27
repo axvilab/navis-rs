@@ -996,7 +996,9 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// How many sign-in attempts one address may make a minute. 5 by default.
+    /// How many sign-in attempts one address may make a minute, whatever accounts they are for.
+    /// 5 by default. The framework's own limit stays beside it: five a minute for one account
+    /// from one network, counted anew once the password is right.
     ///
     /// # Panics
     ///
@@ -1009,7 +1011,8 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// Lets an address try to sign in as often as it likes, for a panel behind a limit of its
-    /// own, such as a proxy's.
+    /// own, such as a proxy's. The framework's limit for one account stays, as with
+    /// [`login_attempts`](Self::login_attempts).
     #[must_use]
     pub fn without_login_limit(mut self) -> Self {
         self.login_attempts = None;

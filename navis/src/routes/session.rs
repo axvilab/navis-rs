@@ -57,7 +57,8 @@ pub(crate) async fn login<U: PanelUser>(
     input: ValidRequest<SignIn>,
 ) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let user = match auth.validate(&form.email, &form.password).await? {
+    let checked = auth.validate(&form.email, &form.password).await;
+    let user = match checked.map_err(under_email::<U>)? {
         Some(user) if user.can_access_panel() => user,
         _ => invalid!(email => "These credentials do not match our records."),
     };
@@ -67,6 +68,21 @@ pub(crate) async fn login<U: PanelUser>(
     // Only back into the panel: never to an address a link could have planted.
     let target = next.filter(|next| inside_panel(next, &state.0.path)).unwrap_or(home);
     Ok(Redirect::to(target).into_response())
+}
+
+/// The framework says how long to wait after too many tries for one account under the name of the
+/// user's login column, which the sign-in form calls `email`.
+fn under_email<U: PanelUser>(error: laravel::Error) -> laravel::Error {
+    let wait = error
+        .downcast_ref::<laravel::validation::InvalidInput>()
+        .and_then(|invalid| invalid.errors().get(U::LOGIN_FIELD)?.first().cloned());
+    match wait {
+        Some(wait) => laravel::Error::new(
+            error.status(),
+            laravel::validation::InvalidInput::new().with("email", wait),
+        ),
+        None => error,
+    }
 }
 
 /// Back to the page a form of the panel's own was sent from, such as the user menu's or the

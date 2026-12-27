@@ -110,7 +110,7 @@ pub(super) struct ResourceNames {
 
 impl ResourceNames {
     /// From the model's name, typed in one or many: `Post`, `posts`, `order line`. A name that
-    /// `exists` in the application's code is taken as it is: `Data` isn't many of `Datum` there.
+    /// `exists` in the application's code is taken as it is: `Media` isn't many of `Medium` there.
     pub fn of(typed: &str, exists: impl Fn(&str) -> bool) -> Result<Self, String> {
         let typed = studly(typed)?;
         let model = if exists(&typed) { typed } else { typed.singular() };
@@ -242,12 +242,54 @@ mod tests {
 
     #[test]
     fn a_model_the_code_has_keeps_its_name() {
-        assert_eq!(ResourceNames::of("data", |_| false).unwrap().model, "Datum");
-        let names = ResourceNames::of("data", |name| name == "Data").unwrap();
+        assert_eq!(ResourceNames::of("media", |_| false).unwrap().model, "Medium");
+        let names = ResourceNames::of("media", |name| name == "Media").unwrap();
         assert_eq!(
             (names.model.as_str(), names.model_path().as_str()),
-            ("Data", "models::Data")
+            ("Media", "models::Media")
         );
+    }
+
+    /// A new resource looks for the table the framework reads its model from.
+    #[test]
+    fn a_table_is_named_as_the_framework_names_it() {
+        use laravel::model::{Model, model};
+
+        #[model]
+        struct Feedback {
+            id: i64,
+        }
+        #[model]
+        struct Medium {
+            id: i64,
+        }
+        #[model]
+        struct Schema {
+            id: i64,
+        }
+        #[model]
+        struct CameraLens {
+            id: i64,
+        }
+        #[model]
+        struct Data {
+            id: i64,
+        }
+        #[model]
+        struct OrderLine {
+            id: i64,
+        }
+        for (model, table) in [
+            ("Feedback", Feedback::META.table),
+            ("Medium", Medium::META.table),
+            ("Schema", Schema::META.table),
+            ("CameraLens", CameraLens::META.table),
+            ("Data", Data::META.table),
+            ("OrderLine", OrderLine::META.table),
+        ] {
+            let names = ResourceNames::of(model, |_| false).unwrap();
+            assert_eq!((names.model.as_str(), names.table.as_str()), (model, table));
+        }
     }
 
     #[test]

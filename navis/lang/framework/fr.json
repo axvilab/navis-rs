@@ -121,11 +121,17 @@
     "The :attribute has already been taken.": "Cette valeur de « :attribute » est déjà utilisée.",
     "The given data was invalid.": "Les données fournies ne sont pas valides.",
     "The password is incorrect.": "Le mot de passe est incorrect.",
+    "The provided password is incorrect.": "Le mot de passe saisi est incorrect.",
+    "The provided two-factor authentication code was invalid.": "Le code d’authentification à deux facteurs saisi n’est pas valide.",
     "The selected :attribute is invalid.": "La valeur choisie pour « :attribute » n’est pas valide.",
     "These credentials do not match our records.": "Ces identifiants ne correspondent pas à nos enregistrements.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Ce lien expire dans :minutes minutes. Si vous n’avez pas demandé à réinitialiser votre mot de passe, ignorez cet e-mail.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Ce lien expire dans :minutes minutes. Si vous n’avez pas créé de compte, ignorez cet e-mail.",
     "This password reset token is invalid.": "Ce lien de réinitialisation du mot de passe n’est pas valide.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Trop de tentatives. Réessayez dans :seconds seconde.",
+        "other": "Trop de tentatives. Réessayez dans :seconds secondes."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Trop de tentatives de connexion. Réessayez dans :seconds seconde.",
         "other": "Trop de tentatives de connexion. Réessayez dans :seconds secondes."
@@ -133,5 +139,6 @@
     "Use the button below to verify the email address for your :app account.": "Utilisez le bouton ci-dessous pour vérifier l’adresse e-mail de votre compte :app.",
     "Verify email address": "Vérifier l’adresse e-mail",
     "Verify your email address": "Vérifiez votre adresse e-mail",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Nous avons reçu une demande de réinitialisation du mot de passe de votre compte :app. Utilisez le bouton ci-dessous pour en choisir un nouveau."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Nous avons reçu une demande de réinitialisation du mot de passe de votre compte :app. Utilisez le bouton ci-dessous pour en choisir un nouveau.",
+    "Your login has expired. Please log in again.": "Votre connexion a expiré. Veuillez vous reconnecter."
 }

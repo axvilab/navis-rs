@@ -121,11 +121,17 @@
     "The :attribute has already been taken.": "“:attribute” alanında bu değer zaten kullanılıyor.",
     "The given data was invalid.": "Verilen bilgiler geçersiz.",
     "The password is incorrect.": "Şifre yanlış.",
+    "The provided password is incorrect.": "Girilen şifre yanlış.",
+    "The provided two-factor authentication code was invalid.": "Girilen iki faktörlü kimlik doğrulama kodu geçersiz.",
     "The selected :attribute is invalid.": "“:attribute” için seçilen değer geçersiz.",
     "These credentials do not match our records.": "Bu bilgilerle eşleşen bir hesap bulunamadı.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Bu bağlantının süresi :minutes dakika içinde dolacak. Şifrenizi sıfırlamak istemediyseniz bu e-postayı yok sayabilirsiniz.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Bu bağlantının süresi :minutes dakika içinde dolacak. Hesap oluşturmadıysanız bu e-postayı yok sayabilirsiniz.",
     "This password reset token is invalid.": "Bu şifre sıfırlama bağlantısı geçersiz.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Çok fazla deneme. :seconds saniye sonra tekrar deneyin.",
+        "other": "Çok fazla deneme. :seconds saniye sonra tekrar deneyin."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Çok fazla giriş denemesi. :seconds saniye sonra tekrar deneyin.",
         "other": "Çok fazla giriş denemesi. :seconds saniye sonra tekrar deneyin."
@@ -133,5 +139,6 @@
     "Use the button below to verify the email address for your :app account.": "Aşağıdaki düğmeyle :app hesabınızın e-posta adresini doğrulayın.",
     "Verify email address": "E-posta adresini doğrula",
     "Verify your email address": "E-posta adresinizi doğrulayın",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": ":app hesabınızın şifresini sıfırlama isteği aldık. Yeni bir şifre seçmek için aşağıdaki düğmeyi kullanın."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": ":app hesabınızın şifresini sıfırlama isteği aldık. Yeni bir şifre seçmek için aşağıdaki düğmeyi kullanın.",
+    "Your login has expired. Please log in again.": "Girişinizin süresi doldu. Lütfen tekrar giriş yapın."
 }

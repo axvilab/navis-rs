@@ -121,11 +121,17 @@
     "The :attribute has already been taken.": "Este valor de “:attribute” já está em uso.",
     "The given data was invalid.": "Os dados informados são inválidos.",
     "The password is incorrect.": "A senha está incorreta.",
+    "The provided password is incorrect.": "A senha informada está incorreta.",
+    "The provided two-factor authentication code was invalid.": "O código de autenticação de dois fatores informado é inválido.",
     "The selected :attribute is invalid.": "O valor escolhido para “:attribute” é inválido.",
     "These credentials do not match our records.": "Essas credenciais não correspondem aos nossos registros.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Este link expira em :minutes minutos. Se você não pediu para redefinir a senha, ignore este e-mail.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Este link expira em :minutes minutos. Se você não criou uma conta, ignore este e-mail.",
     "This password reset token is invalid.": "Este link de redefinição de senha é inválido.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Muitas tentativas. Tente novamente em :seconds segundo.",
+        "other": "Muitas tentativas. Tente novamente em :seconds segundos."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Muitas tentativas de login. Tente novamente em :seconds segundo.",
         "other": "Muitas tentativas de login. Tente novamente em :seconds segundos."
@@ -133,5 +139,6 @@
     "Use the button below to verify the email address for your :app account.": "Use o botão abaixo para confirmar o e-mail da sua conta :app.",
     "Verify email address": "Confirmar e-mail",
     "Verify your email address": "Confirme seu e-mail",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Recebemos um pedido para redefinir a senha da sua conta :app. Use o botão abaixo para escolher uma nova senha."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Recebemos um pedido para redefinir a senha da sua conta :app. Use o botão abaixo para escolher uma nova senha.",
+    "Your login has expired. Please log in again.": "Seu login expirou. Entre novamente."
 }

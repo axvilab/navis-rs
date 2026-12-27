@@ -121,11 +121,17 @@
     "The :attribute has already been taken.": "Dieser Wert für „:attribute“ ist bereits vergeben.",
     "The given data was invalid.": "Die angegebenen Daten sind ungültig.",
     "The password is incorrect.": "Das Passwort ist falsch.",
+    "The provided password is incorrect.": "Das angegebene Passwort ist falsch.",
+    "The provided two-factor authentication code was invalid.": "Der angegebene Code der Zwei-Faktor-Authentifizierung ist ungültig.",
     "The selected :attribute is invalid.": "Der gewählte Wert für „:attribute“ ist ungültig.",
     "These credentials do not match our records.": "Diese Zugangsdaten stimmen nicht mit unseren Daten überein.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Dieser Link läuft in :minutes Minuten ab. Wenn Sie kein neues Passwort angefordert haben, können Sie diese E-Mail ignorieren.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Dieser Link läuft in :minutes Minuten ab. Wenn Sie kein Konto erstellt haben, können Sie diese E-Mail ignorieren.",
     "This password reset token is invalid.": "Dieser Link zum Zurücksetzen des Passworts ist ungültig.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Zu viele Versuche. Versuchen Sie es in :seconds Sekunde erneut.",
+        "other": "Zu viele Versuche. Versuchen Sie es in :seconds Sekunden erneut."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Zu viele Anmeldeversuche. Versuchen Sie es in :seconds Sekunde erneut.",
         "other": "Zu viele Anmeldeversuche. Versuchen Sie es in :seconds Sekunden erneut."
@@ -133,5 +139,6 @@
     "Use the button below to verify the email address for your :app account.": "Bestätigen Sie über die Schaltfläche unten die E-Mail-Adresse Ihres Kontos bei :app.",
     "Verify email address": "E-Mail-Adresse bestätigen",
     "Verify your email address": "E-Mail-Adresse bestätigen",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Wir haben eine Anfrage erhalten, das Passwort Ihres Kontos bei :app zurückzusetzen. Wählen Sie über die Schaltfläche unten ein neues Passwort."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Wir haben eine Anfrage erhalten, das Passwort Ihres Kontos bei :app zurückzusetzen. Wählen Sie über die Schaltfläche unten ein neues Passwort.",
+    "Your login has expired. Please log in again.": "Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an."
 }

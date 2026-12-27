@@ -123,7 +123,7 @@ impl Resource for Posts {
 }
 ```
 
-Navis needs Rust 1.99 and Laravel Rust 0.5.
+Navis needs Rust 1.99 and Laravel Rust 0.7.
 
 ## What it does
 

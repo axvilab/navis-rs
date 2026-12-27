@@ -120,16 +120,22 @@
     "The :attribute has already been taken.": "この「:attribute」は既に使用されています。",
     "The given data was invalid.": "入力された内容が正しくありません。",
     "The password is incorrect.": "パスワードが正しくありません。",
+    "The provided password is incorrect.": "入力されたパスワードが正しくありません。",
+    "The provided two-factor authentication code was invalid.": "入力された二要素認証コードが無効です。",
     "The selected :attribute is invalid.": "選択された「:attribute」は無効です。",
     "These credentials do not match our records.": "ログイン情報が正しくありません。",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "このリンクの有効期限は:minutes分です。パスワードの再設定に心当たりがない場合は、このメールを無視してください。",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "このリンクの有効期限は:minutes分です。アカウントの作成に心当たりがない場合は、このメールを無視してください。",
     "This password reset token is invalid.": "このパスワード再設定リンクは無効です。",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "other": "試行回数が多すぎます。:seconds秒後にもう一度お試しください。"
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "other": "ログインの試行回数が多すぎます。:seconds秒後にもう一度お試しください。"
     },
     "Use the button below to verify the email address for your :app account.": "下のボタンから、:appアカウントのメールアドレスを確認してください。",
     "Verify email address": "メールアドレスを確認",
     "Verify your email address": "メールアドレスの確認",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": ":appアカウントのパスワード再設定のリクエストを受け付けました。下のボタンから新しいパスワードを設定してください。"
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": ":appアカウントのパスワード再設定のリクエストを受け付けました。下のボタンから新しいパスワードを設定してください。",
+    "Your login has expired. Please log in again.": "ログインの有効期限が切れました。もう一度ログインしてください。"
 }

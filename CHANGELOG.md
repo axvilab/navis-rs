@@ -13,6 +13,19 @@ All notable changes to Navis are written down here. The format follows
 - Two people who edit one record keep what each of them changed. A field both changed is asked about, with what the
   other wrote, and saving again keeps one's own. The last one to save replaced everything before.
 
+### Changed
+
+- Laravel Rust 0.7 is required. Its
+  [upgrade guide](https://github.com/laravel/rust-framework/blob/v0.7.0/docs/upgrade.md) names what changes in an
+  application: some tables' default names, for one, and `table.ip_address(..)`, which makes an `inet` column on
+  PostgreSQL. A `String` field can't read that column, so the lists and forms of such a model fail: make the field an
+  `IpAddr`.
+- Signing in to one account is limited to five attempts a minute from one network by Laravel Rust itself, beside the
+  panel's limit for an address. `Panel::login_attempts(..)` and `Panel::without_login_limit()` change the panel's limit
+  alone. The form says how long to wait under the email.
+- `navis:resource` names a model and its table by Laravel Rust's new rules: `feedback` rather than `feedbacks`, `data`
+  rather than `datum`. A table under its old name is given with `--table`.
+
 ## [0.12.3] - 2026-12-24
 
 ### Added

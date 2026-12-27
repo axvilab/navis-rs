@@ -123,11 +123,19 @@
     "The :attribute has already been taken.": "Таке значення поля «:attribute» уже є.",
     "The given data was invalid.": "Надіслані дані недійсні.",
     "The password is incorrect.": "Пароль неправильний.",
+    "The provided password is incorrect.": "Указаний пароль неправильний.",
+    "The provided two-factor authentication code was invalid.": "Указаний код двофакторної автентифікації недійсний.",
     "The selected :attribute is invalid.": "Вибране значення поля «:attribute» недійсне.",
     "These credentials do not match our records.": "Ці облікові дані не збігаються з нашими записами.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Посилання діє :minutes хв. Якщо ви не просили змінити пароль, просто не зважайте на цей лист.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Посилання діє :minutes хв. Якщо ви не створювали обліковий запис, просто не зважайте на цей лист.",
     "This password reset token is invalid.": "Посилання для зміни пароля недійсне.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Забагато спроб. Спробуйте знову через :seconds секунду.",
+        "few": "Забагато спроб. Спробуйте знову через :seconds секунди.",
+        "many": "Забагато спроб. Спробуйте знову через :seconds секунд.",
+        "other": "Забагато спроб. Спробуйте знову через :seconds секунди."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Забагато спроб входу. Спробуйте знову через :seconds секунду.",
         "few": "Забагато спроб входу. Спробуйте знову через :seconds секунди.",
@@ -137,5 +145,6 @@
     "Use the button below to verify the email address for your :app account.": "Натисніть кнопку нижче, щоб підтвердити адресу пошти вашого облікового запису в :app.",
     "Verify email address": "Підтвердити адресу",
     "Verify your email address": "Підтвердьте адресу пошти",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Ми отримали запит на зміну пароля вашого облікового запису в :app. Натисніть кнопку нижче, щоб вибрати новий пароль."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Ми отримали запит на зміну пароля вашого облікового запису в :app. Натисніть кнопку нижче, щоб вибрати новий пароль.",
+    "Your login has expired. Please log in again.": "Час на вхід минув. Увійдіть знову."
 }

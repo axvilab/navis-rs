@@ -121,11 +121,17 @@
     "The :attribute has already been taken.": "Deze waarde voor ‘:attribute’ is al in gebruik.",
     "The given data was invalid.": "De opgegeven gegevens zijn ongeldig.",
     "The password is incorrect.": "Het wachtwoord is onjuist.",
+    "The provided password is incorrect.": "Het opgegeven wachtwoord is onjuist.",
+    "The provided two-factor authentication code was invalid.": "De opgegeven code voor tweestapsverificatie is ongeldig.",
     "The selected :attribute is invalid.": "De gekozen waarde voor ‘:attribute’ is ongeldig.",
     "These credentials do not match our records.": "Deze inloggegevens zijn bij ons niet bekend.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Deze link verloopt over :minutes minuten. Heb je niet gevraagd om een nieuw wachtwoord? Dan kun je deze e-mail negeren.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Deze link verloopt over :minutes minuten. Heb je geen account aangemaakt? Dan kun je deze e-mail negeren.",
     "This password reset token is invalid.": "Deze link om je wachtwoord opnieuw in te stellen is ongeldig.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Te veel pogingen. Probeer het over :seconds seconde opnieuw.",
+        "other": "Te veel pogingen. Probeer het over :seconds seconden opnieuw."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Te veel inlogpogingen. Probeer het over :seconds seconde opnieuw.",
         "other": "Te veel inlogpogingen. Probeer het over :seconds seconden opnieuw."
@@ -133,5 +139,6 @@
     "Use the button below to verify the email address for your :app account.": "Bevestig met de knop hieronder het e-mailadres van je :app-account.",
     "Verify email address": "E-mailadres bevestigen",
     "Verify your email address": "Bevestig je e-mailadres",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "We hebben een verzoek ontvangen om het wachtwoord van je :app-account opnieuw in te stellen. Kies met de knop hieronder een nieuw wachtwoord."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "We hebben een verzoek ontvangen om het wachtwoord van je :app-account opnieuw in te stellen. Kies met de knop hieronder een nieuw wachtwoord.",
+    "Your login has expired. Please log in again.": "Je aanmelding is verlopen. Log opnieuw in."
 }

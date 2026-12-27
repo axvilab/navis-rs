@@ -123,11 +123,19 @@
     "The :attribute has already been taken.": "Taka wartość pola „:attribute” już istnieje.",
     "The given data was invalid.": "Podane dane są nieprawidłowe.",
     "The password is incorrect.": "Hasło jest nieprawidłowe.",
+    "The provided password is incorrect.": "Podane hasło jest nieprawidłowe.",
+    "The provided two-factor authentication code was invalid.": "Podany kod uwierzytelniania dwuskładnikowego jest nieprawidłowy.",
     "The selected :attribute is invalid.": "Wybrana wartość pola „:attribute” jest nieprawidłowa.",
     "These credentials do not match our records.": "Nieprawidłowy login lub hasło.",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "Ten link wygaśnie za :minutes min. Jeśli to nie Ty prosisz o zmianę hasła, zignoruj tę wiadomość.",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "Ten link wygaśnie za :minutes min. Jeśli nie zakładasz konta, zignoruj tę wiadomość.",
     "This password reset token is invalid.": "Ten link do resetowania hasła jest nieprawidłowy.",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "one": "Zbyt wiele prób. Spróbuj ponownie za :seconds sekundę.",
+        "few": "Zbyt wiele prób. Spróbuj ponownie za :seconds sekundy.",
+        "many": "Zbyt wiele prób. Spróbuj ponownie za :seconds sekund.",
+        "other": "Zbyt wiele prób. Spróbuj ponownie za :seconds sekundy."
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "one": "Zbyt wiele prób logowania. Spróbuj ponownie za :seconds sekundę.",
         "few": "Zbyt wiele prób logowania. Spróbuj ponownie za :seconds sekundy.",
@@ -137,5 +145,6 @@
     "Use the button below to verify the email address for your :app account.": "Użyj przycisku poniżej, aby potwierdzić adres e-mail swojego konta w :app.",
     "Verify email address": "Potwierdź adres e-mail",
     "Verify your email address": "Potwierdź adres e-mail",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Otrzymaliśmy prośbę o zmianę hasła do Twojego konta w :app. Użyj przycisku poniżej, aby wybrać nowe hasło."
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "Otrzymaliśmy prośbę o zmianę hasła do Twojego konta w :app. Użyj przycisku poniżej, aby wybrać nowe hasło.",
+    "Your login has expired. Please log in again.": "Twoje logowanie wygasło. Zaloguj się ponownie."
 }

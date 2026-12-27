@@ -10,7 +10,7 @@ use std::any::{Any, TypeId};
 use std::sync::Arc;
 
 use laravel::db::{Condition, col};
-use laravel::model::RelationCount;
+use laravel::model::RelationAggregate;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
@@ -109,7 +109,7 @@ pub(crate) enum FilterRelation {
     Many {
         related: TypeId,
         exists_where: Arc<dyn Fn(Condition) -> Condition + Send + Sync>,
-        count_where: Arc<dyn Fn(Condition) -> RelationCount + Send + Sync>,
+        count_where: Arc<dyn Fn(Condition) -> RelationAggregate<u64> + Send + Sync>,
     },
     /// A morph-to: the rows hold the morph name of the related record's model in `type_column`
     /// and its key in `id_column`; `parses` says whether a name is of one of its models.

@@ -96,16 +96,35 @@ async fn the_sign_in_page_shows_the_panels_note() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The address may try as many accounts as it likes; one account is still guarded, which the
+/// form says under the email, in the visitor's language.
 #[tokio::test]
-async fn a_panel_without_a_login_limit_takes_every_try() -> laravel::Result<()> {
+async fn a_panel_without_a_login_limit_guards_one_account_alone() -> laravel::Result<()> {
     let (app, _, _) = app_with(sqlite(), |panel| panel.without_login_limit()).await?;
-    for _ in 0..7 {
+    let attempt = |email: String, password| {
         app.post("/admin/login")
             .from("/admin/login")
-            .form([("email", "demo@example.com"), ("password", "wrong")])
-            .await
-            .assert_redirect_back_with_errors(&["email"]);
+            .header("accept-language", "uk")
+            .form([("email", email), ("password", String::from(password))])
+    };
+    for number in 0..7 {
+        let other = attempt(format!("{number}@example.com"), "wrong").await;
+        other.assert_invalid_messages(&[("email", "These credentials do not match our records.")]);
     }
+    for _ in 0..5 {
+        let wrong = attempt("demo@example.com".into(), "wrong").await;
+        wrong.assert_invalid_messages(&[("email", "These credentials do not match our records.")]);
+    }
+    let throttled = attempt("demo@example.com".into(), "demo-password").await;
+    throttled
+        .assert_redirect_to("http://localhost/admin/login")
+        .assert_guest();
+    app.get("/admin/login")
+        .with_cookies_from(&throttled)
+        .header("accept-language", "uk")
+        .await
+        .assert_see("nv-email-error")
+        .assert_see("Забагато спроб входу. Спробуйте знову через");
     Ok(())
 }
 

@@ -120,16 +120,22 @@
     "The :attribute has already been taken.": "该“:attribute”已被使用。",
     "The given data was invalid.": "提供的数据无效。",
     "The password is incorrect.": "密码不正确。",
+    "The provided password is incorrect.": "提供的密码不正确。",
+    "The provided two-factor authentication code was invalid.": "提供的双重身份验证码无效。",
     "The selected :attribute is invalid.": "所选的“:attribute”无效。",
     "These credentials do not match our records.": "账号或密码错误。",
     "This link expires in :minutes minutes. If you didn't ask to reset your password, you can ignore this email.": "此链接将在 :minutes 分钟后失效。如果您没有请求重置密码，请忽略此邮件。",
     "This link expires in :minutes minutes. If you didn't create an account, you can ignore this email.": "此链接将在 :minutes 分钟后失效。如果您没有创建账号，请忽略此邮件。",
     "This password reset token is invalid.": "此密码重置链接无效。",
+    "Too many attempts. Please try again in :seconds seconds.": {
+        "other": "尝试次数过多。请在 :seconds 秒后重试。"
+    },
     "Too many login attempts. Please try again in :seconds seconds.": {
         "other": "登录尝试次数过多。请在 :seconds 秒后重试。"
     },
     "Use the button below to verify the email address for your :app account.": "请使用下方按钮验证您的 :app 账号的电子邮箱。",
     "Verify email address": "验证电子邮箱",
     "Verify your email address": "验证电子邮箱",
-    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "我们收到了重置您的 :app 账号密码的请求。请使用下方按钮设置新密码。"
+    "We received a request to reset the password for your :app account. Use the button below to choose a new password.": "我们收到了重置您的 :app 账号密码的请求。请使用下方按钮设置新密码。",
+    "Your login has expired. Please log in again.": "您的登录已过期。请重新登录。"
 }
