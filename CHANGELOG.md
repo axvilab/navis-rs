@@ -20,6 +20,7 @@ All notable changes to Navis are written down here. The format follows
   application: some tables' default names, for one, and `table.ip_address(..)`, which makes an `inet` column on
   PostgreSQL. A `String` field can't read that column, so the lists and forms of such a model fail: make the field an
   `IpAddr`.
+- `navis-duckdb` needs laravel-duckdb 0.6.
 - Signing in to one account is limited to five attempts a minute from one network by Laravel Rust itself, beside the
   panel's limit for an address. `Panel::login_attempts(..)` and `Panel::without_login_limit()` change the panel's limit
   alone. The form says how long to wait under the email.
