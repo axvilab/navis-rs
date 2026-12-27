@@ -15,6 +15,16 @@ note: method defined here
 ...
    |     pub fn sum<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<T::Sum>>
    |            ^^^
+note: the `sum` call is resolved to the method in `navis::table::build::<impl navis::Table<M, C>>`, shadowing the method of the same name on trait `std::iter::Iterator`
+  --> tests/compile-fail/table_aggregate_other_model.rs:56:36
+   |
+56 |     table.column(Customer::orders).sum(Product::id)
+   |                                    ^^^ refers to `navis::table::build::<impl navis::Table<M, C>>::sum`
+help: you might have meant to call the other method; you can use the fully-qualified path to call it explicitly
+   |
+56 -     table.column(Customer::orders).sum(Product::id)
+56 +     <_ as laravel::model::Relation<_>>::sum::<_, _>(table.column(Customer::orders), Product::id)
+   |
 
 error[E0277]: a relation's option follows a relation's column, but here it follows `OnColumn<std::string::String>`
   --> tests/compile-fail/table_aggregate_other_model.rs:60:34
