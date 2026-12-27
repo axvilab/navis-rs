@@ -36,6 +36,18 @@ the mail included.
 form. Everyone who opens the page reads it, so no password belongs there. `.translations(..)`
 words it in other languages by its English text, as it does the panel's own words.
 
+## A second factor
+
+A user who has turned on the framework's two-factor authentication gives a code after the
+password, as when they sign in to the application itself. The panel sends them to the page the
+application marks `#[laravel::auth::page(two_factor_challenge)]`, and `Redirect::intended` in its
+handler brings them back to the page of the panel they asked for. Until the code is right they are
+a guest, and no page of the panel opens. "Remember me" on the panel's form holds.
+
+The framework doesn't start without that page once the user type has a `two_factor` field; how to
+write it, and how a user turns the second factor on, is in its guide to two-factor authentication.
+For users without a second factor nothing changes.
+
 ## A forgotten password
 
 `.password_reset()` puts "Forgot your password?" under the sign-in form. It leads to a page

@@ -109,11 +109,11 @@ async fn a_panel_without_a_login_limit_guards_one_account_alone() -> laravel::Re
     };
     for number in 0..7 {
         let other = attempt(format!("{number}@example.com"), "wrong").await;
-        other.assert_invalid_messages(&[("email", "These credentials do not match our records.")]);
+        other.assert_invalid_messages(&[("email", "Ці облікові дані не збігаються з нашими записами.")]);
     }
     for _ in 0..5 {
         let wrong = attempt("demo@example.com".into(), "wrong").await;
-        wrong.assert_invalid_messages(&[("email", "These credentials do not match our records.")]);
+        wrong.assert_invalid_messages(&[("email", "Ці облікові дані не збігаються з нашими записами.")]);
     }
     let throttled = attempt("demo@example.com".into(), "demo-password").await;
     throttled

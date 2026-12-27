@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Where the framework keeps the address `Redirect::intended` goes to.
+const INTENDED_KEY: &str = "url.intended";
+
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.
 pub(crate) async fn show_login<U: PanelUser>(
     auth: Auth<U>,
@@ -60,13 +63,29 @@ pub(crate) async fn login<U: PanelUser>(
     let checked = auth.validate(&form.email, &form.password).await;
     let user = match checked.map_err(under_email::<U>)? {
         Some(user) if user.can_access_panel() => user,
-        _ => invalid!(email => "These credentials do not match our records."),
+        _ => {
+            let lang = shell::language(&state.0, &request);
+            let text = state
+                .0
+                .i18n
+                .get(&lang, "These credentials do not match our records.", &[]);
+            invalid!(email => text)
+        }
     };
-    auth.login(&user).remember(form.remember.is_some()).await?;
     let home = state.0.url("/");
-    let next: Option<String> = request.session()?.pull(NEXT_KEY);
+    let session = request.session()?;
+    let next: Option<String> = session.pull(NEXT_KEY);
     // Only back into the panel: never to an address a link could have planted.
     let target = next.filter(|next| inside_panel(next, &state.0.path)).unwrap_or(home);
+    if user.two_factor().is_some() {
+        // The application's challenge page asks for the code, and leads here once it is right.
+        session.put(INTENDED_KEY, &target);
+    }
+    // For a user with a second factor this is an error that leads to that page: they stay a guest.
+    auth.login(&user)
+        .with_two_factor()
+        .remember(form.remember.is_some())
+        .await?;
     Ok(Redirect::to(target).into_response())
 }
 

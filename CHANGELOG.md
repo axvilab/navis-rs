@@ -24,6 +24,9 @@ All notable changes to Navis are written down here. The format follows
 - Signing in to one account is limited to five attempts a minute from one network by Laravel Rust itself, beside the
   panel's limit for an address. `Panel::login_attempts(..)` and `Panel::without_login_limit()` change the panel's limit
   alone. The form says how long to wait under the email.
+- A user with Laravel Rust's two-factor authentication on gives a code after the password: the panel sends them to the
+  application's page for it, and they come back signed in. The password alone opens no page of the panel.
+- A wrong password is said in the reader's language.
 - `navis:resource` names a model and its table by Laravel Rust's new rules: `feedback` rather than `feedbacks`, `data`
   rather than `datum`. A table under its old name is given with `--table`.
 
