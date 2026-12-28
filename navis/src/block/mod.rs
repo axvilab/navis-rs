@@ -275,6 +275,24 @@ impl Block {
         self.set(name, serde_json::to_value(held).unwrap_or_default());
     }
 
+    /// A QR code the framework drew, dark on white in every theme, so any camera reads it, and
+    /// beside it what to do with it.
+    pub(crate) fn qr_code(svg: String, beside: impl IntoIterator<Item = Self>) -> Self {
+        let mut block = Self::new("qr-code");
+        block.set("svg", svg);
+        block.children.extend(beside);
+        block
+    }
+
+    /// Recovery codes, with buttons that copy them and save them as a file.
+    pub(crate) fn recovery_codes(codes: &[String]) -> Self {
+        let mut block = Self::new("recovery-codes");
+        block.set("codes", codes);
+        let file = codes.iter().map(|code| format!("{code}%0A")).collect::<String>();
+        block.set("file", format!("data:text/plain;charset=utf-8,{file}"));
+        block
+    }
+
     /// Adds `value` to the list under `name`.
     fn push(&mut self, name: &str, value: Value) {
         match self.props.get_mut(name) {

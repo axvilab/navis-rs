@@ -1,7 +1,8 @@
 # The user's account
 
-Three things a panel's users do with their own account: get a new password when they forgot
-theirs, verify their email address, and keep their details and password on a profile page.
+What a panel's users do with their own account: get a new password when they forgot theirs, verify
+their email address, turn on two-factor authentication (2FA), and keep their details and password
+on a profile page.
 
 ```rust
 fn panel() -> Panel<User> {
@@ -26,7 +27,7 @@ fn panel() -> Panel<User> {
 > [A verified email address](#a-verified-email-address) and its route
 > `route.get("/verify-email/{id}/{hash}", verify_email)`.
 
-The profile page is there by default; the other two are turned on by name. Every page works
+The profile page is there by default; the others are turned on by name. Every page works
 without JavaScript, keeps the panel's Content-Security-Policy, and speaks the user's language,
 the mail included.
 
@@ -36,17 +37,57 @@ the mail included.
 form. Everyone who opens the page reads it, so no password belongs there. `.translations(..)`
 words it in other languages by its English text, as it does the panel's own words.
 
-## A second factor
+## Two-factor authentication (2FA)
 
-A user who has turned on the framework's two-factor authentication gives a code after the
-password, as when they sign in to the application itself. The panel sends them to the page the
-application marks `#[laravel::auth::page(two_factor_challenge)]`, and `Redirect::intended` in its
-handler brings them back to the page of the panel they asked for. Until the code is right they are
-a guest, and no page of the panel opens. "Remember me" on the panel's form holds.
+With `.two_factor()` users can turn on an authenticator app in their profile, and signing in then asks
+for a code from it after the password. Laravel Rust makes and checks the codes, so the user type
+needs its field:
 
-The framework doesn't start without that page once the user type has a `two_factor` field; how to
-write it, and how a user turns the second factor on, is in its guide to two-factor authentication.
-For users without a second factor nothing changes.
+```rust
+#[serde(skip)]
+pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
+```
+
+with `use laravel::auth::TwoFactorCredentials` and `use laravel::crypt::Encrypted`, and the users
+table its column, in a migration:
+
+```rust
+tx.schema()
+    .alter("users", |table| {
+        table.text("two_factor").nullable();
+    })
+    .await
+```
+
+Then add it to the panel, and let the framework find the panel's page for the code:
+
+```rust
+Application::configure()
+    .with_auth(|auth, _| {
+        auth.session::<Users<User>>().discover("navis");
+    })
+    .with_providers(|providers| {
+        providers.add(Panel::<User>::new().two_factor());
+    })
+```
+
+In their profile a user gives their password, scans a QR code or types its key into the app, and
+confirms it with the first code. The panel then shows eight recovery codes, once. Making new ones or
+turning it off takes the password too. Whenever it is turned on or off, the user's other devices are
+signed out.
+
+At sign-in the panel asks for the code after the password, and a recovery code works in its place,
+once. Until the code is right the user is still a guest and no page of the panel opens. After ten
+minutes they start again with the password. An account can try five codes a minute. "Remember me"
+works as before, so a remembered device isn't asked again.
+
+The framework has one page for the code, so the application's own sign-in sends its users to the
+panel's page too. If your application already has such a page, marked
+`#[laravel::auth::page(two_factor_challenge)]`, keep it and leave out `.two_factor()` and
+`.discover("navis")`: the panel sends its users there.
+
+A user who has lost both the phone and the recovery codes needs your help. Once you're sure who is
+asking, set their `two_factor` column to null. They sign in with the password and set it up again.
 
 ## A forgotten password
 
@@ -110,11 +151,12 @@ minute.
 
 ## The profile page
 
-The profile page is first in the user menu. It has three sections:
+The profile page is first in the user menu. Its sections:
 
 - **Details**: the user's name and email to read, or the application's form of them.
 - **Password**: the current password, the new one and the new one again. The other devices
   are signed out; this one stays signed in.
+- **Two-factor authentication (2FA)**, with `.two_factor()`: turns it on and off.
 - **Other devices**: the current password signs the user out in every other browser and on
   every other device.
 

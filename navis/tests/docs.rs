@@ -2103,6 +2103,61 @@ mod account_guide {
             })
     }
 
+    /// The second factor of the guide, for a user type with its field.
+    mod second_factor {
+        use laravel::Application;
+        use laravel::auth::{Authenticatable, RememberToken, TwoFactorCredentials};
+        use laravel::crypt::Encrypted;
+        use laravel::db::Transaction;
+        use laravel::foundation::ApplicationBuilder;
+        use laravel::hash::PasswordHash;
+        use laravel::model::{Users, model};
+        use navis::Panel;
+
+        #[model]
+        #[derive(Authenticatable)]
+        pub struct User {
+            pub id: i64,
+            pub email: String,
+            #[serde(skip)]
+            pub password: PasswordHash,
+            #[serde(skip)]
+            pub remember_token: Option<RememberToken>,
+            #[serde(skip)]
+            pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
+        }
+
+        impl navis::PanelUser for User {
+            fn name(&self) -> String {
+                self.email.clone()
+            }
+            fn email(&self) -> String {
+                self.email.clone()
+            }
+            fn can_access_panel(&self) -> bool {
+                true
+            }
+        }
+
+        async fn add_the_column(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+            tx.schema()
+                .alter("users", |table| {
+                    table.text("two_factor").nullable();
+                })
+                .await
+        }
+
+        fn configure() -> ApplicationBuilder {
+            Application::configure()
+                .with_auth(|auth, _| {
+                    auth.session::<Users<User>>().discover("navis");
+                })
+                .with_providers(|providers| {
+                    providers.add(Panel::<User>::new().two_factor());
+                })
+        }
+    }
+
     #[laravel::auth::page(verify_email)]
     pub async fn verify_email(verification: EmailVerification<User>) -> laravel::Result<Redirect> {
         verification.verify().await?;

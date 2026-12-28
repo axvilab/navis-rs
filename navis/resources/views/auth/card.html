@@ -4,6 +4,7 @@
 {% import "navis::components" as nv %}
 {% block sheet %}
   <div class="nv-login-card" data-size="lg">
+    {%- if icon | default(none) %}<span class="nv-icon-tile nv-login-icon" data-color="primary">{{ svg_icon(name=icon) }}</span>{% endif %}
     <h1 class="nv-login-title">{{ heading }}</h1>
     {%- if status %}
     {{ nv.callout(color=status.color, heading=status.text) }}

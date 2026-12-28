@@ -4,6 +4,7 @@
 //! Panel::<User>::new()
 //!     .password_reset()                    // "Forgot your password?" on the sign-in page
 //!     .email_verification()                // only a verified address enters the panel
+//!     .two_factor()                        // a code from the user's phone after the password
 //!     .profile(|user: &User| {             // name and email, through the app's own input
 //!         InputForm::new().run(update_profile).fill(user)
 //!     })
@@ -29,6 +30,8 @@ use laravel::axum::http::request::Parts;
 use laravel::hash::Password;
 use laravel::mail::{Mailable, Message};
 use laravel::view::view;
+
+pub use crate::two_factor::HasSecondFactor;
 
 use crate::block::{Block, Detail, Grid, Section, Text};
 use crate::i18n::I18n;
@@ -99,8 +102,13 @@ pub(crate) fn address_hash(address: &str) -> String {
 pub(crate) type DetailsForm = Arc<dyn Fn(&dyn Any) -> Option<Block> + Send + Sync>;
 
 /// The profile page of `user`: their details, the application's form of them or to read, and,
-/// for a user with a password, a form that changes it and one that signs out other devices.
-pub(crate) fn profile_page<U: PanelUser>(details: Option<&DetailsForm>, user: &U) -> Page {
+/// for a user with a password, a form that changes it, their second factor where the panel has one,
+/// and a form that signs out other devices.
+pub(crate) fn profile_page<U: PanelUser>(
+    details: Option<&DetailsForm>,
+    second_factor: Option<Block>,
+    user: &U,
+) -> Page {
     let form = details.and_then(|form| form(user));
     let details = match form {
         Some(form) => form,
@@ -116,36 +124,37 @@ pub(crate) fn profile_page<U: PanelUser>(details: Option<&DetailsForm>, user: &U
     if user.auth_password().is_none() {
         return page;
     }
-    page = page
-        .add(
-            Section::new("Password")
-                .description("Other devices are signed out when it changes.")
-                .add(
-                    InputForm::<ChangePassword>::new()
-                        .run(change_password::<U>)
-                        .named("change-password")
-                        .columns(Columns::One)
-                        .field(ChangePassword::current_password)
-                        .field(ChangePassword::password)
-                        .label("New password")
-                        .field(ChangePassword::password_confirmation)
-                        .label("Confirm password")
-                        .submit_label("Change password"),
-                ),
-        )
-        .add(
-            Section::new("Other devices")
-                .description("Signs you out in every other browser and on every other device. You stay signed in here.")
-                .add(
-                    InputForm::<SignOutOtherDevices>::new()
-                        .run(sign_out_other_devices::<U>)
-                        .named("sign-out-other-devices")
-                        .columns(Columns::One)
-                        .field(SignOutOtherDevices::current_password)
-                        .submit_label("Sign out other devices"),
-                ),
-        );
-    page
+    page = page.add(
+        Section::new("Password")
+            .description("Other devices are signed out when it changes.")
+            .add(
+                InputForm::<ChangePassword>::new()
+                    .run(change_password::<U>)
+                    .named("change-password")
+                    .columns(Columns::One)
+                    .field(ChangePassword::current_password)
+                    .field(ChangePassword::password)
+                    .label("New password")
+                    .field(ChangePassword::password_confirmation)
+                    .label("Confirm password")
+                    .submit_label("Change password"),
+            ),
+    );
+    if let Some(second_factor) = second_factor {
+        page = page.add(second_factor);
+    }
+    page.add(
+        Section::new("Other devices")
+            .description("Signs you out in every other browser and on every other device. You stay signed in here.")
+            .add(
+                InputForm::<SignOutOtherDevices>::new()
+                    .run(sign_out_other_devices::<U>)
+                    .named("sign-out-other-devices")
+                    .columns(Columns::One)
+                    .field(SignOutOtherDevices::current_password)
+                    .submit_label("Sign out other devices"),
+            ),
+    )
 }
 
 /// What the profile page's password form sends.

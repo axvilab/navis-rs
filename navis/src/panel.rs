@@ -138,6 +138,8 @@ pub(crate) struct Settings {
     pub password_reset: bool,
     /// How users verify their email address, when the panel asks them to.
     pub verification: Option<crate::auth::Verification>,
+    /// The users' second factor, when the panel asks for it on a page of its own.
+    pub second_factor: Option<crate::two_factor::SecondFactor>,
     /// The profile page, unless the panel has none, and the application's form of the user's
     /// details on it.
     pub profile: Option<&'static crate::page::PageRegistration>,
@@ -260,6 +262,7 @@ pub struct Panel<U> {
     login_note: Option<String>,
     password_reset: bool,
     verification: Option<crate::auth::Verification>,
+    second_factor: Option<crate::two_factor::SecondFactor>,
     profile: bool,
     profile_details: Option<crate::auth::DetailsForm>,
     timezone: TimeZone,
@@ -384,6 +387,7 @@ impl<U: PanelUser> Panel<U> {
             login_note: None,
             password_reset: false,
             verification: None,
+            second_factor: None,
             profile: true,
             profile_details: None,
             timezone: TimeZone::UTC,
@@ -1075,6 +1079,27 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Two-factor authentication (2FA): a user turns it on in their profile, with an authenticator
+    /// app, and signing in then asks for a code after the password, on a page of the panel. The
+    /// user type has a `two_factor` field; without it this doesn't compile. The page is the
+    /// framework's challenge page too, so the application adds the panel's to its own:
+    ///
+    /// ```ignore
+    /// .with_auth(|auth, _| {
+    ///     auth.session::<Users<User>>().discover("navis");
+    /// })
+    /// ```
+    ///
+    /// `docs/account.md` has the field, its column and what to do about a lost phone.
+    #[must_use]
+    pub fn two_factor(mut self) -> Self
+    where
+        U: crate::two_factor::HasSecondFactor,
+    {
+        self.second_factor = Some(crate::two_factor::SecondFactor::of::<U>());
+        self
+    }
+
     /// The form of the user's details on the profile page, such as their name and email,
     /// built for the signed-in user: `|user| InputForm::new().run(update_profile).fill(user)`.
     /// Its handler saves them; only the application writes its users. Without one the page
@@ -1247,6 +1272,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             login_note: self.login_note.clone(),
             password_reset: self.password_reset,
             verification: self.verification,
+            second_factor: self.second_factor,
             profile: self.profile.then(crate::page::profile::<U>),
             profile_details: self.profile_details.clone(),
             timezone: self.timezone.clone(),
@@ -1392,6 +1418,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .collect();
         let attempts = settings.login_attempts;
         let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
+        let second_factor = settings.second_factor.is_some();
         let (profile, search) = (settings.profile.is_some(), settings.search.is_some());
         let bell = settings.bell;
         let saved_views = settings.saved_views;
@@ -1429,6 +1456,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                         route.get("/verify-email", routes::show_verify_email::<U>);
                         route.post("/verify-email", routes::resend_verification::<U>);
                         route.get("/verify-email/{id}/{hash}", routes::verify_email::<U>);
+                    }
+                    if second_factor {
+                        route.get("/two-factor-challenge", routes::show_two_factor_challenge);
+                        route.post("/two-factor-challenge", routes::two_factor_challenge);
                     }
                     if profile {
                         route.get("/profile", routes::profile::<U>);

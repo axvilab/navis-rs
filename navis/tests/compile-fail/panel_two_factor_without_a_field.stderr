@@ -1,0 +1,21 @@
+error[E0277]: `User` can't have a second factor
+  --> tests/compile-fail/panel_two_factor_without_a_field.rs:30:34
+   |
+30 |     let _ = Panel::<User>::new().two_factor();
+   |                                  ^^^^^^^^^^ has no `two_factor` field
+   |
+help: the trait `HasSecondFactor` is not implemented for `User`
+  --> tests/compile-fail/panel_two_factor_without_a_field.rs:8:1
+   |
+ 8 | pub struct User {
+   | ^^^^^^^^^^^^^^^
+   = note: add `#[serde(skip)] pub two_factor: Option<Encrypted<TwoFactorCredentials>>` to the user type, and a nullable `two_factor` text column to the users table
+note: required by a bound in `Panel::<U>::two_factor`
+  --> src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn two_factor(mut self) -> Self
+   |     where
+   |         U: crate::two_factor::HasSecondFactor,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::two_factor`

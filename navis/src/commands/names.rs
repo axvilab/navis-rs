@@ -12,11 +12,12 @@ const KEYWORDS: [&str; 51] = [
 
 /// The addresses under the panel's path that are its own, as `navis-macros` keeps them: a page or
 /// a resource at one doesn't compile. A test holds this list to that one.
-const RESERVED: [&str; 14] = [
+const RESERVED: [&str; 15] = [
     "login",
     "logout",
     "forgot-password",
     "reset-password",
+    "two-factor-challenge",
     "verify-email",
     "profile",
     "language",

@@ -3,7 +3,7 @@
 use super::*;
 
 /// Where the framework keeps the address `Redirect::intended` goes to.
-const INTENDED_KEY: &str = "url.intended";
+pub(super) const INTENDED_KEY: &str = "url.intended";
 
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.
 pub(crate) async fn show_login<U: PanelUser>(
@@ -78,7 +78,7 @@ pub(crate) async fn login<U: PanelUser>(
     // Only back into the panel: never to an address a link could have planted.
     let target = next.filter(|next| inside_panel(next, &state.0.path)).unwrap_or(home);
     if user.two_factor().is_some() {
-        // The application's challenge page asks for the code, and leads here once it is right.
+        // The page that asks for the code, the panel's or the application's, leads here after it.
         session.put(INTENDED_KEY, &target);
     }
     // For a user with a second factor this is an error that leads to that page: they stay a guest.

@@ -25,7 +25,8 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
     Ok(invoices::with_worker(Application::configure())
         .with_migrations(migrations())
         .with_auth(|auth, _| {
-            auth.session::<model::Users<User>>();
+            // The panel's page that asks for the code of a second factor.
+            auth.session::<model::Users<User>>().discover("navis");
         })
         .with_providers(|providers| {
             providers.add(
@@ -63,6 +64,7 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     })
                     .password_reset()
                     .email_verification()
+                    .two_factor()
                     .profile(|user: &User| {
                         InputForm::new()
                             .run(account::update_profile)

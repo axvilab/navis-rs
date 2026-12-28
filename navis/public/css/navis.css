@@ -2084,6 +2084,30 @@ a.nv-badge:hover { filter: brightness(0.96); }
   .nv-waterfall-row.is-selected { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
+/* A phone being paired: the QR code, white around it in the dark theme too, which cameras need, and
+   beside it, or under it on a phone, what to do with it. */
+.nv-pairing { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(var(--gap) * 1.75); align-items: start; }
+.nv-pairing-steps { display: grid; gap: var(--gap); min-width: 0; }
+.nv-qr-code { width: fit-content; padding: var(--nv-space-2); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.5); background: #fff; box-shadow: var(--nv-shadow); }
+.nv-qr-code svg { display: block; width: 12.5rem; height: 12.5rem; }
+@media (max-width: 44rem) {
+  .nv-pairing { grid-template-columns: minmax(0, 1fr); }
+  .nv-qr-code { justify-self: center; }
+}
+
+/* A code of a phone's app, typed large; a recovery code, which is longer, fits too. */
+.nv-control-input[data-one-time-code] { font: 600 calc(var(--fs) * 1.35) var(--nv-mono); letter-spacing: 0.22em; }
+.nv-control-input[data-one-time-code]::placeholder { font-weight: 400; opacity: 0.45; }
+.nv-login-card .nv-control-input[data-one-time-code] { padding-block: var(--nv-space-4); font-size: calc(var(--fs) * 1.7); text-align: center; }
+.nv-login-icon { width: 3rem; height: 3rem; margin-bottom: calc(var(--gap) * -0.25); }
+
+/* Recovery codes, in two columns, as they are written down. */
+.nv-recovery { border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.25); background: var(--nv-surface-2); overflow: hidden; }
+.nv-recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nv-space-3) var(--gap); margin: 0; padding: calc(var(--gap) * 1.25); list-style: none; text-align: center; }
+.nv-recovery-codes code { font: 600 calc(var(--fs) * 1.05) var(--nv-mono); letter-spacing: 0.04em; }
+.nv-recovery-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--nv-space-2); padding: var(--nv-space-3) var(--px); border-top: 1px solid var(--nv-line); background: var(--nv-surface); }
+.nv-recovery-actions .nv-copy { margin: 0; opacity: 1; }
+
 /* Code: its language and the copy button over a box that scrolls sideways. */
 .nv-code { overflow: hidden; }
 .nv-code-head {

@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use laravel::Enum;
-use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorCredentials};
+use laravel::crypt::Encrypted;
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
 use laravel::model::{
@@ -30,6 +31,8 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[serde(skip)]
+    pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

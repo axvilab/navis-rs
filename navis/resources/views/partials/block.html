@@ -238,6 +238,21 @@
     {%- for mark in drawn.marks %}<span class="nv-waterfall-mark" style="{{ mark.at }}">{{ time(mark.time) }}</span>{% endfor -%}
   </div>
 </div>
+{%- elif node.kind == "qr-code" %}
+<div class="nv-block nv-pairing{{ own_class }}"{{ placed }}>
+  <div class="nv-qr-code" role="img" aria-label="{{ __("QR code") }}">{{ p.svg | safe }}</div>
+  <div class="nv-pairing-steps">{{ body }}</div>
+</div>
+{%- elif node.kind == "recovery-codes" %}
+<div class="nv-block nv-recovery{{ own_class }}"{{ placed }}>
+  <ul class="nv-recovery-codes">
+    {%- for code in p.codes %}<li><code>{{ code }}</code></li>{% endfor -%}
+  </ul>
+  <div class="nv-recovery-actions">
+    {{ nv.button(label=__("Download"), icon="download", variant="outlined", color="gray", size="sm", href=p.file, attrs={"download": "recovery-codes.txt"}) }}
+    {%- with cell = {"copy": p.codes | join("\n")} %}{% include "navis::partials.cell-copy" %}{% endwith %}
+  </div>
+</div>
 {%- elif node.kind == "code" %}
 <div class="nv-block nv-code{{ own_class }}"{{ placed }}>
   {%- if p.language or p.copyable | default(false) %}
