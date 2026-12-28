@@ -2,12 +2,14 @@
 
 use std::time::{Duration, Instant};
 
-use laravel::auth::Passwords;
+use laravel::auth::{Passwords, TwoFactor, TwoFactorAuthenticatable};
+use laravel::axum::extract::FromRequestParts;
 use laravel::mail::Address;
 use laravel::rate_limit::Limit;
 
 use laravel::http::Next;
 
+use super::session::INTENDED_KEY;
 use super::*;
 use crate::auth::{EmailChanged, LINK_LIFETIME, ResetLinkEmail, VerifyEmail, Wording};
 use crate::block::Block;
@@ -81,6 +83,17 @@ fn card<U: PanelUser>(
     state: &State,
     request: &Request,
     title: &str,
+    blocks: Vec<Block>,
+) -> laravel::Result<laravel::view::View> {
+    card_with_icon::<U>(state, request, title, None, blocks)
+}
+
+/// [`card`] with an icon over its title.
+fn card_with_icon<U: PanelUser>(
+    state: &State,
+    request: &Request,
+    title: &str,
+    icon: Option<&str>,
     mut blocks: Vec<Block>,
 ) -> laravel::Result<laravel::view::View> {
     let lang = shell::language(&state.0, request);
@@ -107,6 +120,7 @@ fn card<U: PanelUser>(
     let mut nodes = serde_json::to_value(&blocks)?;
     crate::block::translate_captions(&mut nodes, &names);
     data["heading"] = Value::from(title);
+    data["icon"] = Value::from(icon);
     data["blocks"] = nodes;
     data["status"] = session.get::<Value>(STATUS_KEY).unwrap_or(Value::Null);
     Ok(view("navis::auth.card", data))
@@ -530,6 +544,109 @@ pub(crate) async fn verify_email<U: PanelUser>(
     }
 }
 
+/// What the page that asks for a second factor's code sends.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct SecondFactorCode {
+    #[validate(required)]
+    code: Password,
+}
+
+#[allow(non_upper_case_globals, reason = "a field is named as the struct names it")]
+impl SecondFactorCode {
+    const code: InputField<Self, Password> = InputField::new("code");
+}
+
+/// Back to the sign-in page when no code is awaited: after ten minutes the framework forgets the
+/// password was right, and leaves a word of it in the session.
+fn sign_in_again(state: &State, request: &Request) -> laravel::Result<Response> {
+    if let Some(expired) = request.session()?.get::<String>("status") {
+        flash_status(state, request, Color::Warning, &expired, &[])?;
+    }
+    Ok(Redirect::to(state.0.url("/login")).into_response())
+}
+
+/// `GET {panel}/two-factor-challenge`: the framework's challenge page too, by its mark, once the
+/// application adds the panel's marks with `auth.discover("navis")`. A marked handler can't be
+/// generic, so the one for the panel's type of user is kept in its settings.
+#[laravel::auth::page(two_factor_challenge)]
+pub(crate) async fn show_two_factor_challenge(
+    state: Inject<State>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let Some(second_factor) = state.0.second_factor else {
+        return Err(laravel::abort(404));
+    };
+    (second_factor.ask)(state, raw).await
+}
+
+/// `POST {panel}/two-factor-challenge`: the code.
+pub(crate) async fn two_factor_challenge(
+    state: Inject<State>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let Some(second_factor) = state.0.second_factor else {
+        return Err(laravel::abort(404));
+    };
+    (second_factor.sign_in)(state, raw).await
+}
+
+/// Asks a user whose password was right for the code of their second factor.
+pub(crate) async fn ask_for_code<U: PanelUser + TwoFactorAuthenticatable>(
+    state: Inject<State>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (mut parts, request) = split(raw).await?;
+    let auth = Auth::<U>::from_request_parts(&mut parts, &()).await?;
+    if let Some(home) = signed_in(&auth, &state).await? {
+        return Ok(home);
+    }
+    let two_factor = TwoFactor::<U>::from_request_parts(&mut parts, &()).await?;
+    if two_factor.challenged_user().await?.is_none() {
+        return sign_in_again(&state, &request);
+    }
+    let form = InputForm::<SecondFactorCode>::new()
+        .field(SecondFactorCode::code)
+        .label("Authentication code")
+        .autofocus()
+        .submit_label("Sign in")
+        .posting_to(request.path(), Look::Solid);
+    let blocks = vec![
+        line(
+            &state,
+            &request,
+            "Enter the code your authenticator app shows. Without your phone, enter a recovery code.",
+            &[],
+        ),
+        form,
+        back_to_sign_in(&state),
+    ];
+    let page = card_with_icon::<U>(&state, &request, "Enter your code", Some("smartphone"), blocks)?;
+    Ok(page.into_response().with_header("cache-control", "no-store"))
+}
+
+/// Signs the user in when the code is right, and goes on to the page they asked for.
+pub(crate) async fn sign_in_with_code<U: PanelUser + TwoFactorAuthenticatable>(
+    state: Inject<State>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (mut parts, request) = split(raw).await?;
+    let form = request.validate::<SecondFactorCode>().await?;
+    let two_factor = TwoFactor::<U>::from_request_parts(&mut parts, &()).await?;
+    if two_factor.challenged_user().await?.is_none() {
+        return sign_in_again(&state, &request);
+    }
+    let user = two_factor.challenge(&form.code).await?;
+    // Someone who signed in to the application itself may not be a user of the panel.
+    let home = if user.can_access_panel() {
+        state.0.url("/")
+    } else {
+        "/".to_owned()
+    };
+    let next = request.session()?.pull::<String>(INTENDED_KEY).unwrap_or(home);
+    Ok(Redirect::to(next).into_response())
+}
+
 /// `GET {panel}/profile`: the signed-in user's own page.
 pub(crate) async fn profile<U: PanelUser>(
     auth: Auth<U>,
@@ -544,7 +661,7 @@ pub(crate) async fn profile<U: PanelUser>(
     let Some(page) = state.0.profile else {
         return Err(laravel::abort(404));
     };
-    page_of_blocks(
+    let answer = page_of_blocks(
         &state,
         visit,
         "/profile",
@@ -553,7 +670,13 @@ pub(crate) async fn profile<U: PanelUser>(
         serde_json::json!({}),
         (parts, &request),
     )
-    .await
+    .await?;
+    // A key and recovery codes are on it: nobody finds them with the back button after signing out.
+    Ok(if state.0.second_factor.is_some() {
+        answer.with_header("cache-control", "no-store")
+    } else {
+        answer
+    })
 }
 
 /// What a form of the profile page sent, read before its handler: which form, the new email

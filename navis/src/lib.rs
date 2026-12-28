@@ -77,6 +77,7 @@ pub mod table;
 pub mod testing;
 pub mod theme;
 mod title;
+mod two_factor;
 pub mod url;
 mod user;
 pub mod value;

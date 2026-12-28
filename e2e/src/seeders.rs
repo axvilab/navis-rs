@@ -9,12 +9,19 @@ use crate::trips::{Boat, Engine, Trip};
 use crate::user::User;
 use crate::work::Task;
 
-/// One account, three harbours, and ten tasks, and 45 entries: 15 of each kind, every fifth not sent.
+/// Two accounts, three harbours, and ten tasks, and 45 entries: 15 of each kind, every fifth not sent.
 #[seeder(default)]
 pub async fn everything() -> laravel::Result<()> {
     create!(User {
         name: "Test Admin",
         email: "admin@example.com",
+        password: "e2e-password"
+    })
+    .await?;
+    // Signs in with a phone too, once its test turned that on.
+    create!(User {
+        name: "Phone Owner",
+        email: "phone@example.com",
         password: "e2e-password"
     })
     .await?;

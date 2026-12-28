@@ -499,6 +499,12 @@ impl<T, C, R> InputForm<T, C, R> {
         self
     }
 
+    /// Its button drawn as `look`: a form of the panel's own beside one that matters more.
+    pub(crate) fn submit_look(mut self, look: crate::Look) -> Self {
+        self.settings.set("submit_look", look.as_str());
+        self
+    }
+
     /// The form as a block that posts to `action`, a route of the panel's own, with no handler of
     /// a page, its button drawn as `look`: a form of the pages before signing in.
     pub(crate) fn posting_to(self, action: &str, look: crate::Look) -> Block {
