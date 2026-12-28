@@ -6,12 +6,19 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-28
+
 ### Added
 
-- `Panel::two_factor()`: two-factor authentication (2FA) with no page to write. A user scans a QR code in their profile
-  and gets recovery codes; signing in then asks for a code on a page of the panel. It needs the `two_factor` field and
-  column of Laravel Rust, and `.discover("navis")` beside `auth.session(..)`
-  ([guide](docs/account.md#two-factor-authentication-2fa)).
+- `Panel::two_factor()` adds two-factor authentication (2FA), and you don't write any pages for it. Users scan a QR
+  code in their profile and save their recovery codes, and the panel asks for a code after the password. It needs
+  Laravel Rust's `two_factor` field and column, and `.discover("navis")` after `auth.session(..)`
+  ([guide](docs/account.md#two-factor-authentication-2fa)). Without it the panel works as before.
+
+### Changed
+
+- A page's form shows a `Password` field named `code` as text, since it is a one-time code.
+- `two-factor-challenge` is one of the panel's own addresses, so a page or a resource can't be at it.
 
 ## [0.13.0] - 2026-12-27
 
